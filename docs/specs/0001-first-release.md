@@ -55,7 +55,7 @@
 
 **题库**
 
-- 题库就是仓库：每道 **Exercise** 一个 Markdown 文件，元数据在 frontmatter，正文按固定小节标记切开（Goal / Seed / Tests / Labels / Hints / Solution）。
+- 题库就是仓库：每道 **Exercise** 一个 Markdown 文件，元数据在 frontmatter，正文按固定小节标记切开（Goal / Starting Code / Tests / Labels / Hints / Solution）。
 - **顺序与分组不在文件名里**：一个顶层索引文件用数组顺序定义 **Chapter** 与其中的 **Exercise**。Chapter 不带解锁规则，顺序只表达推荐顺序。
 - 题库按**语言**分层（首版只有 `zh` 这一层，但分层现在就存在），因为这一层晚上加会疼。
 - frontmatter 增字段 `judge`：取值 `tests` 或 `compile`。`tests` 要求存在测试与标签；`compile` 要求两者都不存在。这道门禁是双向的。

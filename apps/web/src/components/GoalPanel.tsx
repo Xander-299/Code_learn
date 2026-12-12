@@ -1,4 +1,4 @@
-import type { Exercise } from '../exercise/firstExercise'
+import type { Exercise } from '../exercise/types'
 
 type GoalPanelProps = {
   exercise: Exercise
@@ -12,7 +12,7 @@ type GoalPanelProps = {
  */
 export function GoalPanel({ exercise }: GoalPanelProps) {
   return (
-    <section className="panel goal-panel" aria-label="Goal">
+    <section className="panel goal-panel" role="region" aria-label="Goal">
       <h1 className="goal-panel__title">{exercise.title}</h1>
       <p className="goal-panel__goal">{exercise.goal}</p>
     </section>

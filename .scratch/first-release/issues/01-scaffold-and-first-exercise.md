@@ -62,3 +62,27 @@
 - HMR 与视觉观感仍无自动化验证。
 - 开发时若编辑器以「写临时文件再改名」方式覆盖文件，Vite 会打印 `file watcher error: EBUSY`；改动仍会被正确识别。
 - `pnpm install` 首次在本机运行时，pnpm 12 的操作锁落在工作区之外被拒；`pnpm-workspace.yaml` 因此显式允许 `esbuild` 的安装脚本。CI 在 Linux 上不受影响。
+
+### 2026-12-13 第二轮复审后修复
+
+**先更正上一条记录里的一个错误结论。** 上一轮声称「已统一改为 `--starting-code--` 与 `startingCode`」——**那是错的**。改名只命中了标记本身，正文里的 `seed` 一个字没动：`docs/spec.md:177` 仍写着「不得出现在 seed 里，且 seed 必须不能通过判定」，`docs/specs/0001-first-release.md:58` 的分节标记清单里仍列着 `Seed`。两处现已真正改完：前者改为「起始代码」，后者改为 `Starting Code`。
+
+**这一轮修掉的**
+
+1. `README.md` 的 Node 版本说明（`^22.12`、`^24` 或 `>=26`）与同步提交里收窄的 `engines: >=26` 互相矛盾。README 已改为只声明 `>=26` 并指向 `engines`。
+2. **`Exercise` 类型与实例拆成两个文件**：`exercise/types.ts` 放契约，`firstExercise.ts` 只放一个实例。原先把类型从「以某个实例命名的文件」里导出，消费者要为了类型去 import 一个具体题目。
+3. **补上 `language` 与 `judge` 两个字段**（`docs/spec.md` §3.4 要求，此前只有代码注释提过未来会需要）。并加断言：`judge` 为 `tests`——此前**没有任何地方记录 `basics-01` 是按测试判定的**。
+4. **Goal 与 Feedback 面板补显式 `role="region"`**。此前只有编辑器是显式的，另两个的 `region` 靠 aria-query 对 `section` + `aria-label` 的隐式映射凑出来；「三栏是对称的三个可命名区域」当时说过头了。
+5. **高亮测试加强**：从「有 token span」改为「token 的类别不止一种」。只数 span 的话，渲染成一整块纯文本也可能通过。
+
+**明确记下对 ADR 0004 的暂时偏离**：硬编码 `firstExercise` 与「Exercise 以 Markdown 文件存在于仓库中」相悖。代码注释里写过 05 会替换，但此前 Comments 从未点名这条 ADR；现在点了。`AGENTS.md` 要求的是「显式提出而不是悄悄覆盖」，所以这一条到此为止。
+
+**这一轮判断不改的**
+
+- `vite.config.ts` 与 `vitest.config.ts` 各自写 `plugins: [react()]`：合并会把两个工具的生命周期绑在一起，省下的只有两行。
+- **Goal 仍以纯文本渲染**，而 §3.4 要求 Markdown：见上一条记录的偏离说明。
+- **栏宽布局本身仍未测**：断言 `grid-template-columns` 的字符串会把样式实现钉死，收益低于代价。测的是「三个区域都在」。
+- Goal 与 Starting Code 仍是裸字符串，规则只活在测试断言里。给一个硬编码、工单 05 会整体替换的实例加 branded type，是反方向的投机抽象。
+- 范围蔓延项（`apps/server`、`/api/health`、lint 进 CI、`/api` 代理、`tokens.css`、README 重写）保留。
+
+**验证**：`pnpm lint` / `typecheck` / `test`（server 2 + web 9）/ `build` 四条均 exit 0。

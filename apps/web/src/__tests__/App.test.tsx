@@ -29,12 +29,16 @@ describe('三栏骨架', () => {
     expect(container.querySelector('.cm-content')?.textContent).toContain('fn main()')
   })
 
-  it('编辑器把 Rust 源码渲染成高亮后的 token，而不是一整块纯文本', () => {
+  it('编辑器把 Rust 源码渲染成多种高亮 token，而不是一整块纯文本', () => {
     const { container } = render(<App />)
 
-    const tokens = container.querySelectorAll('.cm-line span')
+    const tokens = [...container.querySelectorAll<HTMLElement>('.cm-line span')]
+    const tokenClasses = new Set(tokens.map((token) => token.className))
 
+    // 有 token，说明渲染出了高亮结构。
     expect(tokens.length).toBeGreaterThan(0)
+    // 且 token 不止一种类别——否则等于没有区分，纯文本也能满足第一条。
+    expect(tokenClasses.size).toBeGreaterThan(1)
   })
 
   it('右栏给出 Feedback 的占位说明', () => {

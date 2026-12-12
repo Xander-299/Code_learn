@@ -20,4 +20,9 @@ describe('firstExercise', () => {
     expect(firstExercise.startingCode).toContain('fn main()')
     expect(firstExercise.startingCode).toContain('// TODO')
   })
+
+  it('记录 language 与 judge——工单 05、06 要靠它们分流', () => {
+    expect(firstExercise.language).toBe('rust')
+    expect(firstExercise.judge).toBe('tests')
+  })
 })

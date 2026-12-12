@@ -4,7 +4,7 @@
  */
 export function FeedbackPanel() {
   return (
-    <section className="panel feedback-panel" aria-label="Feedback">
+    <section className="panel feedback-panel" role="region" aria-label="Feedback">
       <h2 className="feedback-panel__heading">Feedback</h2>
       <p className="feedback-panel__placeholder">
         运行一次之后，编译器的 Diagnostic、你自己程序的输出，以及每条 Hidden Test

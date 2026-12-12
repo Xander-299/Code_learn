@@ -39,7 +39,7 @@
 
 ## 本地开发
 
-需要 Node `^22.12`、`^24` 或 `>=26`（Vitest 5 的限制）与 pnpm。
+需要 Node `>=26`（见 `package.json` 的 `engines`，也是 CI 使用的版本）与 pnpm。
 
 ```sh
 pnpm install

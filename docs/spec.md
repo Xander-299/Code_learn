@@ -174,7 +174,7 @@ fn count_words(text: &str) -> usize {
 | **G3** | 判定方式声明与文件内容**双向**匹配：`judge: tests` ⇔ 有 `--tests--` 与 `--labels--`；`judge: compile` ⇔ 两者皆无 |
 | **G4** | 每个 `#[test]` 都有 **Test Label**，每条 Test Label 都指向存在的测试 |
 | **G5** | 每条 **Hint** 非空 |
-| **G6** | `--starting-code--` 处于**未解**状态：Reference Solution 的正文不得出现在 seed 里，且 seed 必须**不能**通过判定 |
+| **G6** | `--starting-code--` 处于**未解**状态：Reference Solution 的正文不得出现在起始代码里，且起始代码必须**不能**通过判定 |
 | **G7** | Reference Solution 通过 `cargo clippy -- -D warnings` 与 `cargo fmt --check` |
 
 G2 和 G6 是这套门禁真正治病的两条：没有它们，你改了测试忘了改参考解、或某题从第一天就无解，而这类错误**只有在学员面前才暴露**。
