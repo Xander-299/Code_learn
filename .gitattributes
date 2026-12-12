@@ -1,0 +1,20 @@
+# 统一使用 LF 存储与检出，避免 Windows 与 Linux 混提时换行符漂移
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
