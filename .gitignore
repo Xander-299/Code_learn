@@ -25,6 +25,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .idea/
+.obsidian/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
