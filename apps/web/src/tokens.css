@@ -1,0 +1,34 @@
+:root {
+  --color-bg: #f7f8fa;
+  --color-panel: #ffffff;
+  --color-border: #d8dce3;
+  --color-text: #1f2430;
+  --color-text-muted: #5c6472;
+  --color-accent: #2f6feb;
+
+  --font-ui: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-code: 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.6;
+}

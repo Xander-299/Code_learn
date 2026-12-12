@@ -1,0 +1,66 @@
+/* 三栏同屏：左 Goal、中编辑器、右 Feedback。 */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(240px, 22%) minmax(0, 1fr) minmax(280px, 26%);
+  height: 100%;
+  overflow: hidden;
+}
+
+.panel {
+  min-width: 0;
+  overflow: auto;
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+}
+
+.panel:last-child {
+  border-right: none;
+}
+
+.goal-panel {
+  padding: var(--space-5) var(--space-4);
+}
+
+.goal-panel__title {
+  margin: 0 0 var(--space-3);
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.goal-panel__goal {
+  margin: 0;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+.code-editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.code-editor .cm-editor {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-code);
+  font-size: 14px;
+}
+
+.code-editor .cm-scroller {
+  overflow: auto;
+}
+
+.feedback-panel {
+  padding: var(--space-5) var(--space-4);
+}
+
+.feedback-panel__heading {
+  margin: 0 0 var(--space-3);
+  font-size: 16px;
+  color: var(--color-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.feedback-panel__placeholder {
+  margin: 0;
+  color: var(--color-text-muted);
+}

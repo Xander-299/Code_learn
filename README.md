@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-**设计阶段已完成，尚未开始实现。** 这个仓库现在只有决策文档和规格，没有代码。
+**实现刚开始。** 跨包工作区、TypeScript 配置、测试框架与 CI 已就位；浏览器里能看到第一道 **Exercise** 的 **Goal** 与 **Starting Code**（三栏骨架）。执行链路、题库与 Feedback 还没有接。
 
 ## 核心循环
 
@@ -36,6 +36,17 @@
 | [`docs/research/`](docs/research/) | 3 份调研：执行底座对比、开源教学平台做法、freeCodeCamp 拆解 |
 
 阅读顺序：任务陈述 → 技术参考 → 需要时查术语表与 ADR。ADR 不是通读材料，是当你想推翻某个决定时才去读的东西。
+
+## 本地开发
+
+需要 Node `^22.12`、`^24` 或 `>=26`（Vitest 5 的限制）与 pnpm。
+
+```sh
+pnpm install
+pnpm dev      # 同时起 web（http://localhost:5173）与 server（http://127.0.0.1:3000）
+```
+
+其余命令：`pnpm test`、`pnpm typecheck`、`pnpm lint`、`pnpm build`。工作区结构是 `apps/web`（前端）与 `apps/server`（API）。
 
 ## 技术栈
 

@@ -94,7 +94,7 @@ judge: tests
 
 注意 `"  a   b "` 应该返回 2，而不是 5。
 
-# --seed--
+# --starting-code--
 
 ```rust
 fn main() {
@@ -155,7 +155,7 @@ fn count_words(text: &str) -> usize {
 | `language` | 首版恒为 `rust`；它是未来多语言的落点，不是装饰 |
 | `judge` | `tests` 或 `compile`。前者需要 `--tests--` 与 `--labels--`；后者两者都不许出现 |
 | `--goal--` | Markdown，**不超过 200 字**。它承担讲解职责，必须说清「做什么」和「边界情况」 |
-| `--seed--` | 单个 Rust 文件，必须含 `fn main()`，必须以 `// TODO` 标注待改处 |
+| `--starting-code--` | 单个 Rust 文件，必须含 `fn main()`，必须以 `// TODO` 标注待改处 |
 | `--tests--` | 仅 `judge: tests`。一个或多个 `#[test]`，会被注入到学员代码**末尾之后**，学员看不到 |
 | `--labels--` | 仅 `judge: tests`。YAML 映射：测试函数名 → **Test Label**，与 `--tests--` 双向一一对应 |
 | `--hints--` | Markdown 列表，0–3 条。**每条非空**；不出现可直接抄的完整答案 |
@@ -174,7 +174,7 @@ fn count_words(text: &str) -> usize {
 | **G3** | 判定方式声明与文件内容**双向**匹配：`judge: tests` ⇔ 有 `--tests--` 与 `--labels--`；`judge: compile` ⇔ 两者皆无 |
 | **G4** | 每个 `#[test]` 都有 **Test Label**，每条 Test Label 都指向存在的测试 |
 | **G5** | 每条 **Hint** 非空 |
-| **G6** | `--seed--` 处于**未解**状态：Reference Solution 的正文不得出现在 seed 里，且 seed 必须**不能**通过判定 |
+| **G6** | `--starting-code--` 处于**未解**状态：Reference Solution 的正文不得出现在 seed 里，且 seed 必须**不能**通过判定 |
 | **G7** | Reference Solution 通过 `cargo clippy -- -D warnings` 与 `cargo fmt --check` |
 
 G2 和 G6 是这套门禁真正治病的两条：没有它们，你改了测试忘了改参考解、或某题从第一天就无解，而这类错误**只有在学员面前才暴露**。
@@ -247,7 +247,7 @@ Content-Type: application/json
 | 端点 | 用途 |
 |---|---|
 | `GET /api/curriculum` | 章节与题目列表（id、title、章节归属）。不含测试与解答 |
-| `GET /api/exercises/:id` | `goal`、`seed`、`hints`。不含 `tests`、`labels`（labels 只随 `Feedback` 出现）、`solution` |
+| `GET /api/exercises/:id` | `goal`、`startingCode`、`hints`。不含 `tests`、`labels`（labels 只随 `Feedback` 出现）、`solution` |
 
 **`--tests--`、`--labels--`、`--solution--` 永不出现在任何 GET 响应里**——这是 freeCodeCamp 那条「隐藏测试随页面发给学员」的反面做法。
 
