@@ -104,9 +104,11 @@ docker run --rm --runtime=runsc hello-world
 
 > **别用 `uname -a` 当判据。** 在 gVisor 下它可能仍显示宿主内核版本，那不是「没生效」。可信的证据只有两条：`docker info` 的 Runtimes 列表里有 `runsc`，以及 `--runtime=runsc` 能跑通。
 
-## 步骤 5b：WSL2 上必须钉住 `ptrace` 平台
+## 步骤 5b：只有需要验证 gVisor 时才做
 
-**这是本机的硬性约束，不钉住就完全跑不起来。**
+> **本机当前不注册 `runsc`。** 按 [ADR 0009](../adr/0009-runc-locally-gvisor-for-hosting.md)，本地使用 `runc`；`runsc` 已从 Docker 移除，避免留下一个「存在但慢 10–13 倍、且在本机必失败」的诱人选项。下面的内容保留，是因为将来验证 `hosted` 档、或换一台普通 Linux 主机做测量时会用到。
+
+**如果你要在本机再验证一次 gVisor，必须钉住 `ptrace` 平台。**
 
 症状是这样一句极具误导性的报错：
 

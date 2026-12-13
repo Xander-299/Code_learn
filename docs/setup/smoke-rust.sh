@@ -1,12 +1,15 @@
 #!/bin/sh
-# 执行器开工前提的冒烟验证：确认「gVisor + 真实 rustc」这条链在本机成立。
-# 用法（在 WSL 的 Ubuntu 里）：sh /mnt/d/.../docs/setup/smoke-rust.sh
+# 执行器开工前提的冒烟验证：确认「隔离容器 + 真实 rustc」这条链在本机成立。
+#
+# 用法（在 WSL 的 Ubuntu 里）：
+#   sh docs/setup/smoke-rust.sh                  # 默认用 runc（ADR 0009 的 local 档）
+#   RUNTIME=runsc sh docs/setup/smoke-rust.sh    # 只有在你临时注册了 gVisor 时才有意义
 set -eu
 
 IMG="${IMG:-rust:1.83-slim-bookworm}"
-RUNTIME="${RUNTIME:-runsc}"
+RUNTIME="${RUNTIME:-runc}"
 
-echo "=== 1. gVisor 里的 rustc 版本 ==="
+echo "=== 1. 运行时 $RUNTIME 里的 rustc 版本 ==="
 docker run --rm --runtime="$RUNTIME" --network=none "$IMG" rustc --version
 
 echo "=== 2. 编译并运行一个程序（含耗时） ==="
@@ -42,7 +45,7 @@ for i in 1 2; do
 done
 '
 
-echo "=== 4. 隔离确认：容器内应看不到网络、且是 gVisor 的沙箱 ==="
-docker run --rm --runtime="$RUNTIME" --network=none "$IMG" sh -c 'ip addr 2>/dev/null || echo "no ip tool"; cat /proc/self/status | grep -E "^CapEff" || true'
+echo "=== 4. 隔离确认：容器内应看不到网络工具，且能力已被裁剪 ==="
+docker run --rm --runtime="$RUNTIME" --network=none "$IMG" sh -c 'ip addr 2>/dev/null || echo "no ip tool"; grep -E "^CapEff" /proc/self/status || true'
 
-echo "=== 冒烟通过 ==="
+echo "=== 冒烟通过（runtime=$RUNTIME） ==="
