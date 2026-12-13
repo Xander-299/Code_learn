@@ -194,37 +194,37 @@ node --version   # 应 >= 26
 pnpm --version   # 应为 12.15.0
 ```
 
-## 步骤 8：用最小镜像预验证整条链
+## 步骤 8：预验证整条链
 
-这一步**不是**工单 02 的产物，只是为了确认「gVisor 里能编译 Rust」这件事成立。正式镜像与它的版本钉法在工单 02 里定。
+**不要用 `rustup` 在镜像里装工具链。** 实测过：从本机直连 `static.rust-lang.org` 跑 `rustup-init`，进程跑了 15 分钟只消耗 7 秒 CPU，`ss` 里连一条 established 连接都没有——它就是在等一个极慢且易断的下载。别在构建里做这件事。
 
-在任意临时目录建一个 `Dockerfile`：
-
-```dockerfile
-FROM node:26-bookworm-slim
-
-ARG RUST_VERSION=1.83.0
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential ca-certificates curl \
- && curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION} --profile minimal \
- && rm -rf /var/lib/apt/lists/*
-
-ENV PATH=/root/.cargo/bin:$PATH
-```
-
-构建并验证：
+改用官方预构建镜像，走你已配好的加速源：
 
 ```sh
-docker build -t smoke-rust:local .
+docker pull rust:1.83-slim-bookworm      # 实测 261 秒，1.11 GB
 
-docker run --rm --runtime=runsc --network=none smoke-rust:local \
-  sh -c 'rustc --version && printf "fn main(){println!(\"ok\")}" > /tmp/a.rs && rustc /tmp/a.rs -o /tmp/a && /tmp/a'
+sh docs/setup/smoke-rust.sh              # 脚本在仓库里，做四件事
 ```
 
-期望输出：`rustc 1.83.0` 与 `ok`。
+`smoke-rust.sh` 会：打印 gVisor 里的 `rustc --version`、编译并运行一个程序、同一容器内连编两次、确认隔离参数。也可以指定运行时做对照：
 
-> 如果拉 `node:26-bookworm-slim` 卡住，先回去看步骤 4 的镜像源。
+```sh
+RUNTIME=runc sh docs/setup/smoke-rust.sh
+```
+
+**本机实测结果（2026-12-13，`ptrace` 平台 / `runc` 对照）：**
+
+| 场景 | 冷编译 | 第二次编译 |
+|---|---|---|
+| gVisor（`ptrace`） | 3906 ms | 3828 ms |
+| `runc`（无 gVisor） | 331 ms | 323 ms |
+
+**ptrace 让编译慢了约 10–13 倍。** 这不是 rustc 慢，而是 ptrace 平台拦截每个 syscall 的代价——WSL2 上 systrap 又不可用（见步骤 5b），所以这台机器的性能数据**完全不能代表部署环境**。
+
+由此得出两条硬结论：
+
+1. **WSL2 只用来验证「跑得通」，不能用来验证「跑得快」。** 协议缝与解析缝的功能开发在这里做没有问题。
+2. **工单 02 的耗时数字必须在非 WSL2 的 Linux 主机上重测。** 或者先尝试修好 systrap——最简单的一步是 `wsl --update` 升级 WSL 内核后重跑步骤 5b 的矩阵；若 systrap 恢复可用，本机就能承担性能测量。
 
 ---
 
@@ -242,7 +242,7 @@ docker run --rm --runtime=runsc --network=none smoke-rust:local \
 | 6 | `sudo cat /etc/docker/daemon.json` | 同时含 `registry-mirrors` 与 `runtimes` |
 | 7 | `free -h` | 总内存 ≥ 12 GiB（若已按步骤 6 调整） |
 | 8 | `node --version && pnpm --version` | ≥26 与 12.15.0 |
-| 9 | 步骤 8 的 `docker run ... smoke-rust:local` | `rustc 1.83.0` 与 `ok` |
+| 9 | `sh docs/setup/smoke-rust.sh` | `rustc 1.83.0` 与 `ok` |
 | 10 | `docker run --rm --runtime=runsc --network=none hello-world` | 成功（证明 ptrace 平台已钉住） |
 
 ## 装完后把这些填进 `docs/`
