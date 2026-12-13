@@ -109,18 +109,60 @@ docker run --rm --runtime=runsc --network=none hello-world
 
 > **为什么要把 `--platform=systrap` 写死而不是留默认。** 如果哪天 systrap 在这台机器上又坏了，runsc 可能悄悄退回 ptrace，于是你测到的是「慢了 10 倍的假数字」，而表面上一切正常。写死之后它会**大声失败**，而不是安静地给你一个错误的容量结论。
 
-## Step 4：拉取镜像
+## Step 4：拉取镜像（中国大陆机器必须先做镜像源）
 
-中国大陆的机器先配加速源（把下面内容并入 `daemon.json` 的 `registry-mirrors` 键），境外机器可跳过：
+**先判断这台机器能不能直连 Docker Hub：**
 
-```json
-"registry-mirrors": ["https://docker.m.daocloud.io", "https://docker.1panel.live", "https://hub.rat.dev"]
+```sh
+getent hosts registry-1.docker.io
+curl -sS -o /dev/null -w '%{http_code}\n' --max-time 10 https://registry-1.docker.io/v2/
 ```
+
+- 返回 `200` 或 `401` → 网络通，直接跳到下面的 `docker pull`。
+- **超时、或解析出的 IP 看着不像 Docker 的（例如 `199.59.148.x`）** → DNS 被污染或出口被挡，必须配镜像源。
+
+配镜像源时**不要整个覆盖 `daemon.json`**——Step 3 可能已经把 `runtimes` 写进去了，覆盖掉就得重做。用这段合并：
+
+```sh
+sudo python3 - <<'PY'
+import json
+p = '/etc/docker/daemon.json'
+try:
+    with open(p) as f:
+        d = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    d = {}
+d['registry-mirrors'] = [
+    "https://docker.m.daocloud.io",
+    "https://docker.1panel.live",
+    "https://hub.rat.dev",
+]
+with open(p, 'w') as f:
+    json.dump(d, f, indent=4)
+print(open(p).read())
+PY
+
+sudo systemctl restart docker
+docker info --format '{{json .RegistryConfig.Mirrors}}'
+```
+
+最后一条应回显你配的三个地址。然后拉镜像：
 
 ```sh
 docker pull rust:1.83-slim-bookworm
 docker images rust
 ```
+
+**如果配了镜像源仍然拉不动**，绕开 registry 直接指定镜像仓库地址，再打个本地标签：
+
+```sh
+docker pull docker.m.daocloud.io/library/rust:1.83-slim-bookworm
+docker tag docker.m.daocloud.io/library/rust:1.83-slim-bookworm rust:1.83-slim-bookworm
+```
+
+> 镜像源只影响「镜像怎么运进来」，**不影响测量结果**——真正决定数字的是 gVisor 平台与机器规格，所以这里怎么绕都不算作弊。
+>
+> 也要注意：如果你切换了镜像源导致拉到的镜像 digest 与官方不同（极少见，但镜像站偶有滞后），在 Step 8 的记录里注明用了哪个源。
 
 ## Step 5：装 Node 与 pnpm（只有要在这台机器上跑执行器才需要）
 
