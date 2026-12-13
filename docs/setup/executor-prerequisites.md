@@ -104,6 +104,63 @@ docker run --rm --runtime=runsc hello-world
 
 > **别用 `uname -a` 当判据。** 在 gVisor 下它可能仍显示宿主内核版本，那不是「没生效」。可信的证据只有两条：`docker info` 的 Runtimes 列表里有 `runsc`，以及 `--runtime=runsc` 能跑通。
 
+## 步骤 5b：WSL2 上必须钉住 `ptrace` 平台
+
+**这是本机的硬性约束，不钉住就完全跑不起来。**
+
+症状是这样一句极具误导性的报错：
+
+```
+docker: Error response from daemon: OCI runtime start failed: starting container:
+starting root container: starting sandbox: creating process: out of memory
+```
+
+**它跟内存毫无关系。** 真正的错误只在 runsc 自己的日志里：
+
+```
+W task_image.go:150] Failed to create new memory manager: failed to create a syscall thread:
+    failed to install seccomp notify rules: device or resource busy
+```
+
+`runsc` 在装 seccomp 用户通知规则时被 WSL2 内核拒绝（EBUSY），然后把它翻译成了 `out of memory`。
+
+实测判据（2026-12-13，本机）：
+
+| 平台 | 结果 |
+|---|---|
+| `--platform=ptrace` | **3/3 成功** |
+| `--platform=systrap` | 3/3 失败 |
+| 默认（即 systrap） | 3/3 失败 |
+
+处置方式是在运行时参数里钉死平台：
+
+```sh
+sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak2
+
+sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+{
+    "registry-mirrors": [
+        "https://docker.m.daocloud.io",
+        "https://docker.1panel.live",
+        "https://hub.rat.dev"
+    ],
+    "runtimes": {
+        "runsc": {
+            "path": "/usr/bin/runsc",
+            "runtimeArgs": ["--platform=ptrace"]
+        }
+    }
+}
+EOF
+
+sudo systemctl restart docker
+docker run --rm --runtime=runsc --network=none hello-world
+```
+
+**代价必须记住**：`ptrace` 是 gVisor 官方文档里点名**最慢**的平台（systrap 是推荐的默认）。所以本机测出的耗时是**悲观值**——它低估了真实部署环境的性能。工单 02 的测量记录里必须注明平台，否则将来有人拿这个数字做容量决策，会以为系统比实际更慢。
+
+> 将来的部署主机如果不是 WSL2，systrap 很可能可用，届时**必须重测**这三个数字。
+
 ## 步骤 6：内存（这是容量结论的前提，不是优化）
 
 WSL 现在只有 7.6 GiB。按规格，**编译阶段单次预算 2 GiB**，所以这个上限直接限制你能同时跑几次编译——它会污染工单 02 要产出的容量结论。
@@ -186,6 +243,7 @@ docker run --rm --runtime=runsc --network=none smoke-rust:local \
 | 7 | `free -h` | 总内存 ≥ 12 GiB（若已按步骤 6 调整） |
 | 8 | `node --version && pnpm --version` | ≥26 与 12.15.0 |
 | 9 | 步骤 8 的 `docker run ... smoke-rust:local` | `rustc 1.83.0` 与 `ok` |
+| 10 | `docker run --rm --runtime=runsc --network=none hello-world` | 成功（证明 ptrace 平台已钉住） |
 
 ## 装完后把这些填进 `docs/`
 
