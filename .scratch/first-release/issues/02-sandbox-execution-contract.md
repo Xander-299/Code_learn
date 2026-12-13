@@ -4,6 +4,8 @@
 
 那个耗时数字是本项目最重要的一条事实：它决定容量结论，也决定「实时反馈」这个产品假设是否成立。
 
+**规格：** [executor-contract/spec.md](../../executor-contract/spec.md) —— 怎么做、协议长什么样、测试缝在哪。
+
 **Blocked by:** None (can start immediately)
 
 **Status:** ready-for-agent
