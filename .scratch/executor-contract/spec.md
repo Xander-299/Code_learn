@@ -132,6 +132,20 @@ Status: ready-for-agent
 
 **还必须记下 gVisor 平台。** 本机（WSL2）只能用 `--platform=ptrace`，而它是 gVisor 官方文档点名的**最慢**平台；systrap 在这台机器上因 seccomp 通知规则安装失败而完全不可用（详见 `docs/setup/executor-prerequisites.md` 步骤 5b）。因此本机测得的耗时是**悲观值**，部署到非 WSL2 主机后必须重测。
 
+**测量必须在一台非 WSL2 的 Linux 主机上做。** 已实测的对照（同一镜像、同一段代码）：
+
+| 场景 | 冷编译 | 第二次编译 |
+|---|---|---|
+| WSL2 + `ptrace` | 3906 ms | 3828 ms |
+| WSL2 + `runc`（无 gVisor） | 331 ms | 323 ms |
+
+差 10–13 倍，且升级 WSL 内核到 6.18 后 systrap 依旧失败（同一句 `failed to install seccomp notify rules: device or resource busy`）。所以：
+
+- **WSL2 只承担功能验证**——协议缝与解析缝在这里开发没有问题，只是每次跑真实编译要等几秒。
+- **三个数字必须在一台普通 Linux 主机（云 VM 即可，只要 systrap 可用）上取得**，否则本工单最核心的交付物是假的。
+
+这不是可以「先记着、以后再补」的事：如果本机数字被当成容量依据，整个产品会在错误的成本模型上做决策。
+
 ## Testing Decisions
 
 **什么叫好测试**：只断言外部契约。这里的契约只有一个——**行协议**。任何需要知道「我们内部怎么拼测试模块」「构建目录叫什么」的测试都测错了位置。
