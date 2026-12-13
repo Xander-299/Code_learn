@@ -1,0 +1,223 @@
+# 执行器开工前提
+
+工单 02（沙箱执行契约）开工前必须先备齐这些东西。**没有沙箱就没有协议缝**，而协议缝是这个工单唯一能证明「真的在跑」的东西。
+
+除特别说明的地方，**所有命令都在 WSL 的 Ubuntu 里执行**，不是在 PowerShell 里。
+
+## 你现在的状态（核实于 2026-12-13）
+
+| 项 | 状态 |
+|---|---|
+| WSL2 发行版 | Ubuntu 24.04.5 LTS，systemd 已启用 |
+| Docker | **原生 Docker CE 29.9.2**，daemon 在跑，cgroup v2，overlayfs |
+| Docker 镜像源 | `/etc/docker/daemon.json` 里已有三个国内加速源 |
+| gVisor (`runsc`) | **未安装** |
+| Rust 工具链 | 未安装（它属于镜像内部，不装在宿主机） |
+| Node / pnpm（WSL 内） | **未安装**（Windows 侧有 Node 26，但 runner 要在 Linux 侧驱动 Docker） |
+| 资源 | 12 vCPU / **7.6 GiB** 内存 |
+| `/dev/kvm` | 存在（gVisor 不需要它，但将来若换 Firecracker 会用到） |
+| 网络（WSL 内） | `gvisor.dev`、`storage.googleapis.com`、`registry.npmjs.org`、`static.rust-lang.org`、`github.com` 均可达 |
+
+结论：**Docker 已经就绪，你只差 gVisor、Node/pnpm，以及内存这一项容量前提。**
+
+---
+
+## 步骤 1：确认 Docker 真的能用
+
+```sh
+docker run --rm hello-world
+```
+
+应看到 `Hello from Docker!`。
+
+若报权限错误（`permission denied ... docker.sock`），把当前用户加进 docker 组后重开 shell：
+
+```sh
+sudo usermod -aG docker $USER
+```
+
+## 步骤 2：先备份 `daemon.json`
+
+**这一步别跳过。** 你的三个镜像加速源就写在这个文件里；装 gVisor 时如果它被整体改写，之后所有镜像拉取都会变慢甚至失败，而你会以为是网络问题。
+
+```sh
+sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak
+sudo cat /etc/docker/daemon.json
+```
+
+把当前内容记下来（现在应该是只有 `registry-mirrors` 一个键）。
+
+## 步骤 3：安装 gVisor
+
+官方推荐 apt 仓库，而不是手动下载二进制。**注意：2026-07 起 gVisor 不再发布单个 `runsc` 文件**，改成多文件的 `gvisor.tar.zstd`（内含 `runsc`、containerd shim 和 `gvisor-bin/` sidecar）。网上大部分博客还在教老办法，照抄会拿到 404。
+
+```sh
+sudo apt-get update && sudo apt-get install -y apt-transport-https ca-certificates curl gnupg
+
+curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list > /dev/null
+
+sudo apt-get update && sudo apt-get install -y runsc
+```
+
+装完后确认 Docker 的运行时配置：
+
+```sh
+sudo systemctl reload docker
+runsc --version
+docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}'
+```
+
+最后一条应包含 `runsc`。
+
+## 步骤 4：确认镜像源没被冲掉
+
+```sh
+sudo cat /etc/docker/daemon.json
+```
+
+**如果 `registry-mirrors` 不见了**，手工把它和 `runtimes` 合并回去（两个键都要在）：
+
+```json
+{
+  "registry-mirrors": [
+    "https://docker.m.daocloud.io",
+    "https://docker.1panel.live",
+    "https://hub.rat.dev"
+  ],
+  "runtimes": {
+    "runsc": { "path": "/usr/bin/runsc" }
+  }
+}
+```
+
+改完 `sudo systemctl restart docker`，再确认 `docker run --rm hello-world` 仍然成功——失败通常就是镜像源丢了。
+
+## 步骤 5：验证隔离真的生效
+
+```sh
+docker run --rm --runtime=runsc hello-world
+```
+
+应同样打印 `Hello from Docker!`。
+
+> **别用 `uname -a` 当判据。** 在 gVisor 下它可能仍显示宿主内核版本，那不是「没生效」。可信的证据只有两条：`docker info` 的 Runtimes 列表里有 `runsc`，以及 `--runtime=runsc` 能跑通。
+
+## 步骤 6：内存（这是容量结论的前提，不是优化）
+
+WSL 现在只有 7.6 GiB。按规格，**编译阶段单次预算 2 GiB**，所以这个上限直接限制你能同时跑几次编译——它会污染工单 02 要产出的容量结论。
+
+改 Windows 侧的 `%USERPROFILE%\.wslconfig`（这是本指南里唯一不在 WSL 内做的事）：
+
+```ini
+[wsl2]
+memory=12GB
+swap=4GB
+```
+
+然后在 PowerShell 里执行 `wsl --shutdown`，再重新进入 Ubuntu。回来确认：
+
+```sh
+free -h
+```
+
+**不要超过你机器的物理内存可用量**，否则 Windows 自己会开始换页，测出来的耗时全是假的。
+
+## 步骤 7：在 WSL 里装 Node 与 pnpm
+
+runner 要在 Linux 侧驱动 Docker。让它从 Windows 反过来调 `wsl.exe -e docker ...` 也能work，但每次调用都要跨一层边界、stdio 还容易被引号弄坏（今天调试时已经撞到两次）。
+
+```sh
+sudo apt-get install -y curl ca-certificates
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
+sudo apt-get install -y nodejs
+sudo npm install -g pnpm@12.15.0
+node --version   # 应 >= 26
+pnpm --version   # 应为 12.15.0
+```
+
+## 步骤 8：用最小镜像预验证整条链
+
+这一步**不是**工单 02 的产物，只是为了确认「gVisor 里能编译 Rust」这件事成立。正式镜像与它的版本钉法在工单 02 里定。
+
+在任意临时目录建一个 `Dockerfile`：
+
+```dockerfile
+FROM node:26-bookworm-slim
+
+ARG RUST_VERSION=1.83.0
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl \
+ && curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION} --profile minimal \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/root/.cargo/bin:$PATH
+```
+
+构建并验证：
+
+```sh
+docker build -t smoke-rust:local .
+
+docker run --rm --runtime=runsc --network=none smoke-rust:local \
+  sh -c 'rustc --version && printf "fn main(){println!(\"ok\")}" > /tmp/a.rs && rustc /tmp/a.rs -o /tmp/a && /tmp/a'
+```
+
+期望输出：`rustc 1.83.0` 与 `ok`。
+
+> 如果拉 `node:26-bookworm-slim` 卡住，先回去看步骤 4 的镜像源。
+
+---
+
+## 自检清单
+
+按顺序跑，每条都通过再开工：
+
+| # | 命令 | 期望 |
+|---|---|---|
+| 1 | `docker version --format '{{.Server.Version}}'` | 打印 29.x |
+| 2 | `docker info --format '{{.CgroupVersion}}'` | `2` |
+| 3 | `runsc --version` | 打印版本 |
+| 4 | `docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}'` | 含 `runsc` |
+| 5 | `docker run --rm --runtime=runsc hello-world` | `Hello from Docker!` |
+| 6 | `sudo cat /etc/docker/daemon.json` | 同时含 `registry-mirrors` 与 `runtimes` |
+| 7 | `free -h` | 总内存 ≥ 12 GiB（若已按步骤 6 调整） |
+| 8 | `node --version && pnpm --version` | ≥26 与 12.15.0 |
+| 9 | 步骤 8 的 `docker run ... smoke-rust:local` | `rustc 1.83.0` 与 `ok` |
+
+## 装完后把这些填进 `docs/`
+
+工单 02 的测量结论要能被人复现，前提是环境被记下来：
+
+| 项 | 值 |
+|---|---|
+| WSL 内核版本（`uname -r`） | |
+| Docker 版本 | |
+| gVisor 版本（`runsc --version`） | |
+| gVisor 平台（`runsc` 自动选择或你显式指定的） | |
+| 镜像内 `rustc --version` | |
+| WSL 内存 / vCPU | |
+
+## 怎么全部撤销
+
+```sh
+sudo apt-get remove -y runsc
+sudo rm -f /etc/apt/sources.list.d/gvisor.list /usr/share/keyrings/gvisor-archive-keyring.gpg
+sudo cp /etc/docker/daemon.json.bak /etc/docker/daemon.json
+sudo systemctl restart docker
+```
+
+镜像与 Node 是独立安装的，删不删都不影响 Docker 本身。
+
+## 一个必须提前知道的取舍
+
+**仓库在 `D:\`，从 WSL 访问它走的是 `/mnt/d`（9p 文件系统），比 Linux 原生文件系统慢很多**，`node_modules` 尤其明显，文件监听也可能不稳。
+
+两条路，选一条：
+
+- **先凑合**：直接在 `/mnt/d/...` 下跑 pnpm。步骤简单，但要忍受慢。
+- **搬到 Linux 侧**：把仓库 clone 到 WSL 的 `~/` 下，在那里跑测试与 runner，Windows 侧继续用编辑器改文件、各自提交。步骤多一步，换来的是不跟文件系统较劲。
+
+工单 02 会大量跑编译，建议**第二条**——如果 `EBUSY`、文件监听丢失之类的问题开始出现，那不是你的代码有问题。

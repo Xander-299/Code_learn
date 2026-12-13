@@ -166,6 +166,8 @@ Status: ready-for-agent
 
 **环境前提（已核实，会卡住开工）**
 
+可照着执行的准备步骤见 [`docs/setup/executor-prerequisites.md`](../../docs/setup/executor-prerequisites.md)。
+
 这台开发机是 Windows。**宿主机上没有 Docker，也没有 `runsc`。** 唯一的 Linux 环境是 WSL2 里的 Ubuntu 24.04：Docker 存在、gVisor 未安装、Rust 工具链与 Node 都未安装。
 
 所以开工前必须先有：WSL2 里可用的 Docker daemon、按官方方式装好并把 `runsc` 注册为容器 runtime、以及能在镜像里拿到的锁定版本工具链。**这不是可以边做边补的细节**——没有沙箱就没有协议缝。
