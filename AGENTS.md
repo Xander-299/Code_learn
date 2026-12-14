@@ -21,6 +21,14 @@
 
 工单与规格以 markdown 文件存放在 `.scratch/` 下，一个功能一个目录。见 `docs/agents/issue-tracker.md`。
 
+### Ticket kickoff
+
+新窗口一律按固定模板开工：一条消息只给一张工单，让它自己读规格，不许把规格贴进消息。见 `docs/agents/ticket-kickoff.md`。
+
+### Code review loop
+
+写代码 → 审查 → 改 → 再审查 → 交付 的固定闭环：两个轴分开审、发现项分两级、审查报告存在 `.scratch/<feature>/reviews/` 且是唯一的交接物。见 `docs/agents/code-review-loop.md`。
+
 ### Triage labels
 
 沿用五个默认角色：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
