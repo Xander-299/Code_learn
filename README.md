@@ -31,6 +31,7 @@
 |---|---|
 | [`docs/specs/0001-first-release.md`](docs/specs/0001-first-release.md) | **先读这份**。首版任务陈述：问题、用户故事、实现决策、测试策略、范围外 |
 | [`docs/spec.md`](docs/spec.md) | 技术参考：题库格式、Run 协议、执行器行为、资源上限、部署、里程碑 |
+| [`docs/file-layout.md`](docs/file-layout.md) | 文件规范：按用途规定文件落点、命名与提交边界 |
 | [`GLOSSARY.md`](GLOSSARY.md) | 领域术语。**术语以此为准**，其它文档里的加粗词都指这里 |
 | [`docs/adr/`](docs/adr/) | 9 条架构决策记录。每条都回答「为什么这样，不那样」 |
 | [`docs/research/`](docs/research/) | 3 份调研：执行底座对比、开源教学平台做法、freeCodeCamp 拆解 |

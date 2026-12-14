@@ -15,6 +15,10 @@
 - 注意：`\\wsl$` 路径**不能**用文件工具直接写（`GetFileSecurityW EIO`），所以不要在 WSL 侧编辑文件。
 - **容器运行时只用 `runc`**（[ADR 0009](docs/adr/0009-runc-locally-gvisor-for-hosting.md)）。`runsc` 已从 Docker 移除；仅当需要验证 gVisor 时，按 `docs/setup/executor-prerequisites.md` 步骤 5b 临时注册并钉住 `--platform=ptrace`。
 
+## File layout
+
+新增或移动任何文件之前，先查 [`docs/file-layout.md`](docs/file-layout.md)：按用途选唯一的落点；根目录只留总入口；文档、脚本、夹具、工单各归其位，临时与生成物不提交。
+
 ## Agent skills
 
 ### Issue tracker
