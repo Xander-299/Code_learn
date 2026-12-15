@@ -1,5 +1,5 @@
 #!/bin/sh
-# 录制 fixtures/executor/ 下的三份原始输出（工单 02a）。
+# 录制 fixtures/executor/ 下的四份原始输出（工单 02a），并由真输出派生三份事故形状（工单 02b）。
 #
 # 为什么要有这个脚本：02b 的解析缝测试吃的是**真** cargo / libtest 输出，
 # 所以这些样例必须能一条命令重新录出来，并当场核对它们确实长成了解析器要吃的那个形状；
@@ -66,8 +66,8 @@ record() {
 echo "=== 录制工具链 ==="
 docker run --rm --runtime="$RUNTIME" --network=none "$IMG" sh -c 'rustc --version; cargo --version; node --version'
 
-# 下面每处的断言都以 fixtures/executor/README.md「三份样例」表为准：
-# 退出码 101 / 0 / 101，编译失败那条的 primary span 是 src/main.rs:6:5。
+# 下面每处的断言都以 fixtures/executor/README.md「四份样例」表为准：
+# 退出码 101 / 0 / 0 / 101，编译失败那条的 primary span 是 src/main.rs:6:5。
 #
 # 「primary span」不能只用 `grep '"line_start":6'` 断言：一份 E0308 里通常不止一个 span
 # （fn 签名那一处也在），字面写法即使把错行往下挪一行仍然为真，红不了。所以这里锚住
@@ -104,6 +104,27 @@ grep -q 'test result: FAILED' tests-failed.cargo-test.txt ||
 grep -q -- '---- __hidden_tests::doubles_negative_numbers stdout ----' tests-failed.cargo-test.txt ||
   fail "失败样例里没有失败测试的 panic 段"
 echo "ok：退出码 101，test result: FAILED，且带 panic 段"
+
+echo "=== 4. 编译成功（全绿那组源码的编译阶段） ==="
+# 02b 的编译解析器要一条「编译成功」的真 JSON 流：`ok` 分支只对着合成事件测过，
+# 真输出里到底有哪些事件（`compiler-artifact` 在不在、字段长什么样）没人知道。
+record tests-all-green no-run tests-all-green.cargo-test-no-run.jsonl
+[ "$LAST_EXIT" -eq 0 ] ||
+  fail "编译成功样例的退出码不是 0：$LAST_EXIT（README 的表里写的是 0）"
+grep -q '"success":true' tests-all-green.cargo-test-no-run.jsonl ||
+  fail "编译成功样例里没有 build-finished success:true"
+grep -q '"reason":"compiler-artifact"' tests-all-green.cargo-test-no-run.jsonl ||
+  fail "编译成功样例里没有 compiler-artifact 事件（成功编译的形状与预期不同）"
+echo "ok：退出码 0，build-finished success:true，带 compiler-artifact"
+
+echo "=== 5. 由真输出派生三份事故形状（不是真录制，见 README 那一节） ==="
+# 为什么要派生而不是再录一遍：这三份要的是「解析不了」，真编译器吐不出来。派生保证
+# 内容来自真输出、且截断点可复现，而不是手抄一段看起来像的文本。
+head -3 tests-all-green.cargo-test.txt >tests-killed.cargo-test.txt
+awk 'NR == 4 { sub(/ ok$/, "") } { print }' tests-all-green.cargo-test.txt >tests-corrupt.cargo-test.txt
+head -1 compile-error.cargo-test-no-run.jsonl >compile-truncated.cargo-test-no-run.jsonl
+sed -n '2p' compile-error.cargo-test-no-run.jsonl | cut -c1-66 >>compile-truncated.cargo-test-no-run.jsonl
+echo "ok：tests-killed（缺汇总行）、tests-corrupt（半行）、compile-truncated（半截 JSON）"
 
 echo "=== 录完了 ==="
 wc -l *.jsonl *.txt

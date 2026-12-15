@@ -1,0 +1,7 @@
+chapters:
+  - id: basics
+    title: 变量与类型
+    exercises: [basics-01, basics-02]
+  - id: ownership
+    title: 所有权与借用
+    exercises: [ownership-01]

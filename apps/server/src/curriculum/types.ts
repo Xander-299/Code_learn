@@ -1,0 +1,46 @@
+/** 题库加载后的内部形状（`docs/spec.md` §3）。 */
+
+export type Judge = 'tests' | 'compile'
+
+export interface ExerciseMeta {
+  id: string
+  title: string
+  language: 'rust'
+  judge: Judge
+}
+
+export interface ExerciseSummary {
+  id: string
+  title: string
+}
+
+export interface ChapterSummary {
+  id: string
+  title: string
+  exercises: ExerciseSummary[]
+}
+
+export interface ExerciseDocument extends ExerciseMeta {
+  goal: string
+  startingCode: string
+  hints: string[]
+  /**
+   * 下面三节只供服务端内部使用：06 注入 **Hidden Test**、09 做门禁。
+   * 它们永不出现在任何只读响应里（`docs/spec.md` §5.3）。
+   */
+  tests: string | null
+  labels: string | null
+  solution: string | null
+}
+
+export interface Curriculum {
+  chapters: ChapterSummary[]
+  exercises: Map<string, ExerciseDocument>
+}
+
+/** `GET /api/exercises/:id` 允许返回的字段：只有学员可见内容。 */
+export interface PublicExercise extends ExerciseMeta {
+  goal: string
+  startingCode: string
+  hints: string[]
+}

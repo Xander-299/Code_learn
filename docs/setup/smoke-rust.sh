@@ -171,7 +171,7 @@ echo "$cargo_out" | grep -q 'running 0 tests' ||
   fail "第 7 段：第 2 次调用没跑到 libtest（输出里没有 running 0 tests）"
 echo "$cargo_out" | grep -E '^(CARGO_HOME|compile exit|run exit):'
 
-echo "=== 8. 隔离现状（仅供参考，不是断言；上限与加固的证明是工单 02e） ==="
+echo "=== 8. 隔离现状（仅供参考，不是断言；上限与加固的证明在 packages/executor/src/driver.test.ts，工单 02e） ==="
 # 这一段不是断言，但容器起不来的话同样不能静默退出——头注释承诺「指出是哪一条」。
 isolation=$(run sh -c 'ip addr 2>/dev/null || echo "no ip tool"; grep -E "^CapEff" /proc/self/status || true') ||
   fail "第 8 段：隔离现状那一段取不到输出（容器起不来？见上面的输出）"

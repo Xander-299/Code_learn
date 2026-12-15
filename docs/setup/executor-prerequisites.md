@@ -94,7 +94,7 @@ docker run --rm --network=none hello-world
 
 应同样打印 `Hello from Docker!`。这一步证明「默认运行时 + 断网」能起容器——沙箱的启动参数就是在这条路上加 `--network=none` 的。
 
-真正的加固（`--cap-drop=ALL`、只读根文件系统、内存/pids 上限、输出截断）是**启动参数**，不是安装步骤，那部分是工单 02e 的活。
+真正的加固（`--cap-drop=ALL`、只读根文件系统、内存/pids 上限、输出截断）是**启动参数**，不是安装步骤；它们现在在 `packages/executor/src/driver.ts` 的 `docker create` 里（工单 02e 已落），行为验证在 `packages/executor/src/driver.test.ts` 的协议缝用例里。
 
 ## 步骤 5b：gVisor —— 只在 `hosted` 档 / 换机器时才做
 

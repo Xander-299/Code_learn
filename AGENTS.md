@@ -31,7 +31,7 @@
 
 ### Code review loop
 
-写代码 → 审查 → 改 → 再审查 → 交付 的固定闭环：两个轴分开审、发现项分两级、审查报告存在 `.scratch/<feature>/reviews/` 且是唯一的交接物。见 `docs/agents/code-review-loop.md`。
+写代码 → 审查 → 改 → 再审查 → 交付 的固定闭环：两个轴分开审、发现项分两级、审查报告存在 `.scratch/<feature>/reviews/` 且是唯一的交接物。实现完成后主代理**自动**派出两个独立上下文、只读、模型与实现者不同的审查子代理（标准轴、规格轴）；再审同样派新子代理，主代理不得自己下审查结论。见 `docs/agents/code-review-loop.md`。
 
 ### Triage labels
 

@@ -1,5 +1,6 @@
 packages:
   - 'apps/*'
+  - 'packages/*'
 
 # Vite/Vitest 依赖 esbuild 的安装脚本，pnpm 默认拦住。
 allowBuilds:

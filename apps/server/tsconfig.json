@@ -4,7 +4,10 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2024"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@code-learn/executor": ["../../packages/executor/src/index.ts"]
+    }
   },
   "include": ["src", "vitest.config.ts"]
 }

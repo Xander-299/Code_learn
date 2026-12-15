@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-**实现刚开始。** 跨包工作区、TypeScript 配置、测试框架与 CI 已就位；浏览器里能看到第一道 **Exercise** 的 **Goal** 与 **Starting Code**（三栏骨架）。执行链路、题库与 Feedback 还没有接。
+**实现进行中。** 跨包工作区、TypeScript 配置、测试框架与 CI 已就位；题库由 `curriculum/zh/` 下的 `index.yaml` 与 Markdown 文件驱动，左栏按 **Chapter** 列出 **Exercise**，切换题目会载入该题的 **Goal**、**Starting Code** 与 **Hint**。执行器已经能在本机 `runc` 的 **Execution Sandbox** 里编译并运行代码，并按学员标识复用常驻 worker；后端有一个同步的 `POST /api/run` 端点，接的是真执行器——浏览器里点「运行」会把代码送进沙箱真编译，右栏显示真实 `rustc` 的 **Diagnostic**。**Hidden Test** 判定在 06，所以现在一次 **Run** 只编译（`tests: null`），`passed` 暂等价于「编译通过」。每次 Run 的耗时与冷/热路径记在服务端日志的 `run` 记录里（`compileMs`、`runMs`、`durationMs`、`elapsedMs`、`worker`）。执行器热路径的三个实测数字（冷编译、同一 worker 内第二次编译、编译阶段峰值内存）见 [执行器热路径测量](docs/measurements/worker-reuse.md)——测的是本机 `runc`（`local` 档），不能代表 `hosted` 档。
 
 ## 核心循环
 
@@ -35,19 +35,22 @@
 | [`GLOSSARY.md`](GLOSSARY.md) | 领域术语。**术语以此为准**，其它文档里的加粗词都指这里 |
 | [`docs/adr/`](docs/adr/) | 9 条架构决策记录。每条都回答「为什么这样，不那样」 |
 | [`docs/research/`](docs/research/) | 3 份调研：执行底座对比、开源教学平台做法、freeCodeCamp 拆解 |
+| [`docs/measurements/`](docs/measurements/) | 实测记录：执行器热路径的冷/热编译与编译阶段峰值内存 |
 
 阅读顺序：任务陈述 → 技术参考 → 需要时查术语表与 ADR。ADR 不是通读材料，是当你想推翻某个决定时才去读的东西。
 
 ## 本地开发
 
-需要 Node `>=26`（见 `package.json` 的 `engines`，也是 CI 使用的版本）与 pnpm。
+需要 Node `>=26`（见 `package.json` 的 `engines`，也是 CI 使用的版本）与 pnpm；真跑一次 **Run** 还需要能跑 `runc` 的 Docker 与执行器镜像（准备步骤见 [`docs/setup/executor-prerequisites.md`](docs/setup/executor-prerequisites.md)）。
 
 ```sh
 pnpm install
-pnpm dev      # 同时起 web（http://localhost:5173）与 server（http://127.0.0.1:3000）
+pnpm dev      # 先构建执行器，再同时起 web（http://localhost:5173）与 server（http://127.0.0.1:3000）
 ```
 
-其余命令：`pnpm test`、`pnpm typecheck`、`pnpm lint`、`pnpm build`。工作区结构是 `apps/web`（前端）与 `apps/server`（API）。
+其余命令：`pnpm test`、`pnpm typecheck`、`pnpm lint`、`pnpm build`。工作区结构是 `apps/web`（前端）、`apps/server`（API）与 `packages/executor`（执行器的解析缝，见该包的 README）；题库在 `curriculum/zh/`。
+
+单独起 server 前先构建执行器：`pnpm --filter @code-learn/executor build`，再 `pnpm --filter @code-learn/server dev`（根 `pnpm dev` 已经代你做了这一步）。
 
 ## 技术栈
 
@@ -58,6 +61,6 @@ pnpm dev      # 同时起 web（http://localhost:5173）与 server（http://127.
 
 ## 下一步
 
-里程碑 M1：执行器。把镜像、容器沙箱与 worker 协议打通，手工喂一段代码能拿到完整反馈，并**记录冷编译与热编译的真实耗时**——那个数字决定后面所有的容量结论。
+里程碑 M1（执行器）已经打通：真执行器接进了 `/api/run`，冷编译、热编译与编译阶段峰值内存的实测数字见 [`docs/measurements/worker-reuse.md`](docs/measurements/worker-reuse.md)。题库骨架（05）也已经接上：`curriculum/zh/`、两个只读端点与左栏 **Chapter** 导航。接下来是 **Hidden Test** 判定（06）。
 
 完整里程碑见 [`docs/spec.md`](docs/spec.md) §9。

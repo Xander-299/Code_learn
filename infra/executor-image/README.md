@@ -48,10 +48,10 @@ sh docs/setup/smoke-rust.sh
 
 ## 这个镜像里故意没有的东西
 
-- **worker 代码**。worker 是执行器包里的一个 Node 脚本，工单 02c 才有。镜像不 `COPY` 它，因为那会让镜像构建依赖 Node 包的产物。
-- **Execution Sandbox 的启动参数**（cap 全丢、只读根文件系统、内存/pids 上限）。那是启动容器时的参数，工单 02e 的活；镜像只负责「目录属于 runner」。
+- **worker 代码**。worker 是执行器包里的一个 Node 脚本。镜像不 `COPY` 它，因为那会让镜像构建依赖 Node 包的产物。只读根文件系统之后 `docker cp` 不再可用（daemon 拒：`container rootfs is marked read-only`，且 `/tmp` 上的 tmpfs 会盖掉先拷进去的文件），所以 02e 改成：容器命令是 `node -e <bootstrap>`，驱动层把 `packages/executor/dist/` 打成第一条 stdin 消息，bootstrap 解到 `/tmp/executor`（tmpfs 可写）再起 `worker.js`。worker 改一次不必重建这个 1.3 GB 的镜像；这条消息是单向写入内存流，宿主的任何目录都没有被挂进 **Execution Sandbox**。
+- **Execution Sandbox 的启动参数**（cap 全丢、只读根文件系统、内存/pids 上限、tmpfs、`--init`、OOM 分数）。这些是 `packages/executor/src/driver.ts` 的 `docker create` 参数（工单 02e 已落，验证在 `src/driver.test.ts`）；镜像只负责「目录属于 runner」。
 - **npm / yarn / pnpm**。worker 只用标准库，装包器只会扩大攻击面与镜像体积。
 
 ## 一个已知的约束
 
-镜像里没改 `CARGO_HOME`：沿用 rust 基础镜像的 `/usr/local/cargo`。**这个目录对镜像内的 `runner` 是可写的**——基础镜像给的是 `drwxrwxrwx root root`，本张没有动它（`docs/setup/smoke-rust.sh` 第 7 段每次都会把它的可写性打出来）。不动它的依据不是「只读」，而是真正被保证的那条前提：**仅标准库 + `--offline`**——没有依赖要解析，cargo 就不需要往那里写；2026-12-14 在本机以 `runner` 身份实测通过。等工单 02e 引入只读根文件系统，这个可写目录会不再可写，届时这条前提还成不成立要由 02e 的自证回答（本张的自证只覆盖「它现在是可写的」）。如果将来引入需要写 `CARGO_HOME` 的依赖解析，这里要重新看，而「仅标准库」的约束意味着不该发生。
+镜像里没改 `CARGO_HOME`：沿用 rust 基础镜像的 `/usr/local/cargo`。在可写根文件系统下它本来对镜像内的 `runner` 是可写的（基础镜像给的是 `drwxrwxrwx root root`；`docs/setup/smoke-rust.sh` 第 7 段仍会把它的可写性打出来）。02e 引入只读根文件系统之后这个目录不再可写；真正被保证的那条前提是：**仅标准库 + `--offline`**——没有依赖要解析，cargo 不需要往那里写。这条前提现在由 `packages/executor/src/driver.test.ts` 的协议缝用例兜住（真容器、只读根、`cargo` 两段调用都成功），本张的 smoke 只覆盖「它在可写根下仍可写」。如果将来引入需要写 `CARGO_HOME` 的依赖解析，这里要重新看，而「仅标准库」的约束意味着不该发生。

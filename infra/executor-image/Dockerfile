@@ -31,5 +31,5 @@ RUN groupadd --gid 10001 runner \
 USER 10001:10001
 
 # 构建目录：跨 Run 复用的增量编译状态就落在这里（规格「worker 生命周期」）。
-# 02e 会用只读根文件系统 + 可写的 tmpfs 顶掉它，所以这里只需保证目录存在且属于 runner。
+# 运行时由 packages/executor 的驱动层用只读根文件系统 + 可写的 tmpfs 顶掉它，所以这里只需保证目录存在且属于 runner。
 WORKDIR /work

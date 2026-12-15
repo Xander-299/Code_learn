@@ -30,7 +30,7 @@
 | 要做的事 | 落点 | 规则 |
 |---|---|---|
 | 可启动的端应用（前端、API） | `apps/<name>/` | 一个应用一个目录；业务代码在 `src/`，包配置在目录根；包名用 `@code-learn/<name>` |
-| 共享库、独立进程包，或规格要求独立成包的组件 | `packages/<name>/` | 只有工单要求时才创建；创建时同步 [pnpm-workspace.yaml](../pnpm-workspace.yaml)；当前还没有 `packages/` |
+| 共享库、独立进程包，或规格要求独立成包的组件 | `packages/<name>/` | 只有工单要求时才创建；创建时同步 [pnpm-workspace.yaml](../pnpm-workspace.yaml)；当前只有 `packages/executor`（执行器，包名 `@code-learn/executor`） |
 | 题库（**Exercise** / **Chapter**） | `curriculum/<language>/` | 首版是 `curriculum/zh/`；`index.yaml` 加 `chapters/`；文件格式见 [docs/spec.md](spec.md) §3；顺序由索引决定，不由文件名决定 |
 | 单元测试、组件测试 | 被测代码旁边 | 文件名 `*.test.ts` / `*.test.tsx`；前端多文件测试可放同层 `__tests__/`；不建根级 `tests/` |
 | 测试输入、真实工具链输出、可复用的样例 | `fixtures/<subsystem>/` | 每个夹具目录都要有 README：来源、工具链版本、录制命令、重录方式；录制输出保持原样 |
@@ -74,7 +74,7 @@
 | 文件 | 作用 |
 |---|---|
 | [.scratch/first-release/issues/02a-toolchain-image.md](../.scratch/first-release/issues/02a-toolchain-image.md) | 工单、验收清单、验证命令与输出、`Status:` |
-| [.scratch/first-release/reviews/02a-toolchain-image.md](../.scratch/first-release/reviews/02a-toolchain-image.md) | 审查报告，跨窗口唯一的交接物 |
+| [.scratch/first-release/reviews/02a-toolchain-image.md](../.scratch/first-release/reviews/02a-toolchain-image.md) | 审查报告，唯一的交接物 |
 | [infra/executor-image/](../infra/executor-image/) | 镜像定义与 README |
 | [docs/setup/executor-prerequisites.md](setup/executor-prerequisites.md)、[smoke-rust.sh](setup/smoke-rust.sh) | 环境操作说明与可复跑的自证脚本 |
 | [fixtures/executor/](../fixtures/executor/) | 三份录制输出、对应输入与重录脚本 |

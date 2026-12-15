@@ -53,11 +53,12 @@ curriculum/
     ├── index.yaml
     └── chapters/
         └── basics/
-            ├── basics-01-words.md
-            └── basics-02-types.md
+            ├── basics-01.md
+            └── basics-02.md
 ```
 
 文件名只用 ASCII（`<exercise-id>.md`），**顺序与分组不在文件名里**，由 `index.yaml` 定义。
+题库文件只认 `chapters/` 下的 `.md`（递归）；`index.yaml` 与 `chapters/` 之外的文件不参与加载。
 
 ### 3.2 索引
 
@@ -144,7 +145,7 @@ fn count_words(text: &str) -> usize {
     text.split_whitespace().count()
 }
 ```
-```
+
 
 ### 3.4 字段规则
 
@@ -199,6 +200,7 @@ Content-Type: application/json
 ```
 
 约束：`code` ≤ 64 KiB；`learnerId` 由前端生成并持久化，服务端**只用于限流与缓存归属**，不建用户表。
+`exerciseId` 必须在题库中存在；不存在时返回 HTTP 404 `{ "error": "exercise_not_found" }`，不调用执行器。
 
 ### 5.2 响应
 
@@ -249,6 +251,39 @@ Content-Type: application/json
 | `GET /api/curriculum` | 章节与题目列表（id、title、章节归属）。不含测试与解答 |
 | `GET /api/exercises/:id` | `goal`、`startingCode`、`hints`。不含 `tests`、`labels`（labels 只随 `Feedback` 出现）、`solution` |
 
+`GET /api/curriculum` 的响应：
+
+```json
+{
+  "chapters": [
+    {
+      "id": "basics",
+      "title": "变量与类型",
+      "exercises": [
+        { "id": "basics-01", "title": "数单词" },
+        { "id": "basics-02", "title": "温度转换" }
+      ]
+    }
+  ]
+}
+```
+
+`GET /api/exercises/:id` 的响应（除 `goal`、`startingCode`、`hints` 外还带 `id`、`title`、`language`、`judge` 这些元数据；绝不带 `tests`、`labels`、`solution`）：
+
+```json
+{
+  "id": "basics-01",
+  "title": "数单词",
+  "language": "rust",
+  "judge": "tests",
+  "goal": "…",
+  "startingCode": "fn main() { … }",
+  "hints": ["…"]
+}
+```
+
+`GET /api/exercises/:id` 遇到不存在的 id 返回 HTTP 404 `{ "error": "exercise_not_found" }`。
+
 **`--tests--`、`--labels--`、`--solution--` 永不出现在任何 GET 响应里**——这是 freeCodeCamp 那条「隐藏测试随页面发给学员」的反面做法。
 
 ---
@@ -268,7 +303,7 @@ Content-Type: application/json
 
 1. 在 worker 的工作目录里写 `Cargo.toml`（固定内容，无依赖）与 `src/main.rs`。
 2. 把 `--tests--` 包进 `mod __hidden_tests { use super::*; … }`，**追加到 `src/main.rs` 末尾**。学员代码的行号因此完全不变。
-3. 跑 `cargo test __hidden_tests -- --test-threads=1`，只跑我们那个模块——学员自己写的 `#[test]` 不参与判定。
+3. 先跑 `cargo test --no-run --message-format=json` 只做编译，诊断从这个调用的 JSON 流里取；编译成功后再跑 `cargo test --offline -- --test-threads=1 __hidden_tests`，只跑我们那个模块——学员自己写的 `#[test]` 不参与判定。
 4. 编译与运行分两个预算（见下表）。超时先 `SIGTERM`，宽限后 `SIGKILL`。
 5. 解析 `cargo` 的 `--message-format=json` 输出：结构化数据驱动 UI，同时保留每条的 `rendered` 字段作为原文视图。
 6. 按测试函数名把结果与 **Test Label** 对上，返回 `Feedback`。
@@ -290,7 +325,7 @@ Content-Type: application/json
 
 以下每一条都不可协商（来源同上）：
 
-- 无网络；`--cap-drop=ALL`；只读根文件系统，仅 `target/` 与 `/tmp` 可写且有配额。
+- 无网络；`--cap-drop=ALL`；只读根文件系统，仅构建目录（`/work`）与 `/tmp` 可写且有配额。
 - OOM 分数偏向杀沙箱而不是宿主。
 - **harness 永远不通过可被学员控制的路径写文件**，写之前拒绝符号链接。Judge0 ≤ 1.13.0 的两个 CVSS 10.0 逃逸都出在这条路径上。
 
