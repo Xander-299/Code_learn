@@ -117,7 +117,8 @@ describe('loadCurriculum', () => {
     expect(document?.startingCode.endsWith('\n')).toBe(true)
     expect(document?.hints).toEqual(['提示一'])
     expect(document?.tests).toContain('secret_test')
-    expect(document?.labels).toContain('秘密标签')
+    expect(document?.tests).not.toContain('```')
+    expect(document?.labels).toEqual({ secret_test: '秘密标签' })
     expect(document?.solution).toContain('fn main() {}')
   })
 
@@ -232,6 +233,76 @@ secret_test: 秘密标签
     expect(() => loadCurriculum(root)).toThrow(
       /声明 judge: tests，但缺少 --tests-- 或 --labels--/,
     )
+  })
+
+  it('judge: tests 缺少 --tests-- 时明确报错', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', { tests: null }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(
+      /声明 judge: tests，但缺少 --tests-- 或 --labels--/,
+    )
+  })
+
+  it('--tests-- 的 fenced block 为空时明确报错，而不是忽略成「没有测试」', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        tests: '```rust\n```',
+      }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(/--tests-- 不能为空/)
+  })
+
+  it('--labels-- 不是 YAML 映射时明确报错', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        labels: '```yaml\n- 不是映射\n```',
+      }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(/--labels-- 必须是 YAML 映射/)
+  })
+
+  it('--labels-- 里有空的 Test Label 时明确报错', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        labels: '```yaml\nsecret_test: ""\n```',
+      }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(/Test Label 必须是非空字符串/)
+  })
+
+  it('--labels-- 的键是 __proto__ / toString 这类名字时仍作为自己的标签保存', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        labels: '```yaml\n__proto__: 原型标签\ntoString: 字符串标签\nconstructor: 构造标签\n```',
+      }),
+    })
+
+    const labels = loadCurriculum(root).exercises.get('basics-01')?.labels
+    expect(labels).not.toBeNull()
+    expect(Object.hasOwn(labels ?? {}, '__proto__')).toBe(true)
+    expect(labels?.['__proto__']).toBe('原型标签')
+    expect(labels?.['toString']).toBe('字符串标签')
+    expect(labels?.['constructor']).toBe('构造标签')
   })
 
   it('judge: compile 却带着 --tests-- 时明确报错', () => {

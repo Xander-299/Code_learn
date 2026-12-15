@@ -11,7 +11,7 @@
 | `src/capture.ts` | 解析缝 | 一次子进程调用的原始捕获：stdout、退出码、信号 |
 | `src/budgets.ts` | 两条缝共用 | 规格「资源上限」里不随请求变化的几条：CPU、运行阶段内存、单流输出上限、TERM 到 KILL 的宽限期 |
 | `src/parseCompile.ts` | 解析缝 | `cargo --message-format=json` 的 JSON Lines → **Diagnostic** 列表与编译判定 |
-| `src/parseLibtest.ts` | 解析缝 | libtest 的文本输出 → 逐条 **Hidden Test** 的判定与运行判定 |
+| `src/parseLibtest.ts` | 解析缝 | libtest（`--show-output`）的文本输出 → 逐条 **Hidden Test** 的判定、运行判定与学员测试期间打印内容 |
 | `src/buildFeedback.ts` | 解析缝 | 两段判定 → 一份 **Feedback** |
 | `src/hiddenTests.ts` | 两条缝共用 | 注入（包进独立模块、追加到源码末尾之后）与收回（libtest 的名字 → 测试函数名） |
 | `src/protocol.ts` | 两条缝共用 | 行协议的线上形状、编解码与按行切流 |
@@ -45,8 +45,10 @@
 
 `cargo test` 把编译与运行揉在一次调用里：那样既没法对两段施加不同预算，也分不清慢在哪。所以 worker 分两次调 `cargo`（规格「编译与运行必须分两次调用」）：
 
-1. `cargo test --no-run --message-format=json` —— 编译阶段，**诊断只从这一次的 JSON 流里取**。失败就停在 `compile_error`，运行阶段一次都不调用。
-2. `cargo test --offline -- --test-threads=1 <模块>` —— 运行阶段，**只跑注入的那个模块**，学员自己写的 `#[test]` 不参与判定。
+1. `cargo test --no-run --message-format=json` —— `judge: tests` 的编译阶段，**诊断只从这一次的 JSON 流里取**。失败就停在 `compile_error`，运行阶段一次都不调用。
+2. `cargo test --offline -- --test-threads=1 --show-output <模块>` —— 运行阶段，**只跑注入的那个模块**，学员自己写的 `#[test]` 不参与判定；`--show-output` 让 libtest 把测试期间捕获的 `println!` / `eprintln!` 放进结果段。
+
+`tests: null` 的请求是 `judge: compile`：不注入测试，编译阶段改为 `cargo build --message-format=json`（ADR 0008），编译成功即 `passed`，不进入运行阶段。
 
 两段的耗时分开报：`compileMs` / `runMs`。编译失败或请求里没有测试时 `runMs` 是 `null`——没跑就是没跑。
 
@@ -54,7 +56,7 @@
 
 **跑出来的名字收回成测试函数名**（`src/hiddenTests.ts`）：libtest 报的是 `<模块>::<函数>`，**Feedback** 的 `tests[].name` 给的是函数名（契约响应行的写法，**Test Label** 按它去对上，06）。过滤器是子串匹配，所以 worker 还要核对「跑的是不是全属于那个模块」：混进别人的测试、或一条都没跑（模块里没有 `#[test]`），都落 `test_error`——没有判定就不能说全绿。
 
-**运行阶段的 `stdout` / `stderr` 是空串。** 跑测试时学员的 `main` 不执行；libtest 的判定文本与 cargo 的进度行都不是学员程序说的话，而失败测试被捕获的输出已经在它那条的 `panic` 里（`docs/spec.md` §5.2 的响应例子同样把测试判定的 `stdout` 写成空串）。
+**学员输出与 libtest 骨架分开。** 跑测试时学员的 `main` 不执行；测试调用到的学员函数打印的 `println!` / `eprintln!` 被 libtest 捕获并合并到一路，解析器从 `successes:` / `failures:` 的 `---- <名字> stdout ----` 段剥出正文（失败段只取真正 panic 头之前的部分），按测试行顺序拼进 `Feedback.stdout`。libtest 的判定文本、cargo 的进度行与 panic 的 thread/路径外壳都不进 `stdout`；`Feedback.stderr` 仍为空串（libtest 捕获不区分两条流）。`judge: compile` 不进入运行阶段，因此没有运行期输出。
 
 还没有的项见下面「还没有的」一节。
 
@@ -64,7 +66,7 @@
 
 **两段的预算**（`src/phaseRunner.ts` + `src/budgets.ts`）：墙钟来自请求的 `limits`（规格 30 s / 5 s）；CPU 20 s / 2 s 读容器 cgroup 的 `usage_usec` 增量；运行阶段内存 512 MiB 由 worker 在起 `cargo` 前用 `ulimit -v 524288`（地址空间，比 RSS 严）施加，编译阶段的 2 GiB 是容器整体的 `--memory`。到点先给整个进程组 `SIGTERM`，2 s 宽限期后 `SIGKILL`；被掐断的那一段返回 `timeout`，`diagnostics` / `tests` / 两段耗时按实际捕获保留。**预算优先于解析**：被掐断的输出不完整，不能按解析器的「读不出来」落 `test_error`。
 
-**单流输出 256 KiB**：对 worker 收下的每条流（两段 `cargo` 的 stdout / stderr）各自按字节截断并置位 `truncated`；管道继续被读，免得子进程堵住。`Feedback` 的 `stdout` / `stderr` 按 02d 仍是空串——标志说的是被截断的那条 `cargo` 流，运行阶段学员程序的输出仍不在这份契约里。截断后若解析不出 `build-finished`，按 02b 的规矩是 `test_error`（输出不完整不猜判定）；若汇总行恰好落在保留的前缀里，仍可正常判 `ok` / `compile_error`（`truncated` 照样置位）。
+**单流输出 256 KiB**：对 worker 收下的每条流（两段 `cargo` 的 stdout / stderr）各自按字节截断并置位 `truncated`；管道继续被读，免得子进程堵住。运行阶段的 stdout 走 `LibtestOutputText`（`libtestOutputLimitBytes`）：单次 Run 总保留量不超过 256 KiB（骨架 7/8、panic 合计 1/16、学员段体 1/16），显式 `MAX_HIDDEN_TESTS = 256` 条上限，且单条测试全名（含模块前缀，UTF-8 字节）不超过 `MAX_HIDDEN_TEST_NAME_BYTES = 128`。逐行保留 libtest 骨架（测试行、段标题、`successes:` / `failures:` 关闭行与名单、汇总行）；进入结果区后段体外不再接受新测试行或 `running N tests`，只有真正的空行算骨架空行，纯空白行按未知行丢弃并置截断。关闭行必须在段体结束后与完整名单及终止行一起确认且候选本身有字节预算，汇总行只有直到流尾仍无更多非空内容才算真实；段体/panic 正文里的裸汇总行与伪造已知测试名标题、关闭块不消耗骨架预算、不重置 panic 预算，段体外延迟的汇总行若后面还有非空内容也丢弃。学员段体跨条测试共享段体预算，失败测试 panic 正文按失败条数分摊 panic 预算，超限保留已到正文并加「已截断」标记；未结束的超长行按字节切块，缓冲有界。超出只丢段体/panic 尾并置 `truncated.stdout`，不丢后续测试的 panic 或汇总行。解析后 `Feedback.stdout` 里的学员测试输出再按 UTF-8 字节裁到 256 KiB 以内；`Feedback.stderr` 仍为空串。编译阶段截断后若解析不出 `build-finished`，按 02b 的规矩是 `test_error`（输出不完整不猜判定）；若汇总行恰好落在保留的前缀里，仍可正常判 `ok` / `compile_error`（`truncated` 照样置位）。
 
 ## 解析缝为什么能信
 

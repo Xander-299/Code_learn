@@ -5,6 +5,7 @@ import type { Readable } from 'node:stream'
 
 import { TERM_GRACE_MS } from './budgets.js'
 import type { Truncation } from './feedback.js'
+import { LibtestOutputText } from './libtestOutput.js'
 import { messageOf } from './text.js'
 
 /**
@@ -46,6 +47,11 @@ export interface ProcessOptions {
   cpuBudgetMs: number
   /** 单流输出上限（字节）。 */
   outputLimitBytes: number
+  /**
+   * 运行阶段 stdout 按 libtest 输出做骨架保真收集：骨架全保留，学员段体与 panic 各有
+   * `limitBytes` 上限。不给就用普通的 `BoundedText`（编译阶段与读工具链版本）。
+   */
+  libtestOutputLimitBytes?: number
   /** `SIGTERM` 到 `SIGKILL` 的宽限期；默认规格值。测试可覆盖。 */
   graceMs?: number
   /** CPU 采样间隔；默认 100 ms。测试可覆盖。 */
@@ -133,7 +139,11 @@ export function runProcess(
     }
     const proc = child
 
-    const out = new BoundedText(options.outputLimitBytes)
+    const out =
+      options.libtestOutputLimitBytes !== undefined &&
+      options.libtestOutputLimitBytes > 0
+        ? new LibtestOutputText(options.libtestOutputLimitBytes)
+        : new BoundedText(options.outputLimitBytes)
     const err = new BoundedText(options.outputLimitBytes)
 
     const signalGroup = (signal: NodeJS.Signals): void => {

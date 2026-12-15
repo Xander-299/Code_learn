@@ -18,7 +18,7 @@ function makeExercise(
     startingCode: `fn main() {\n    // TODO: ${id}\n}\n`,
     hints: [`关于 ${id} 的 Hint`],
     tests: `HIDDEN_TEST_MARKER ${id}`,
-    labels: `SECRET_LABEL_MARKER ${id}`,
+    labels: { secret_test: `SECRET_LABEL_MARKER ${id}` },
     solution: `SECRET_SOLUTION_MARKER ${id}`,
     ...overrides,
   }
@@ -116,6 +116,19 @@ describe('只读题库端点', () => {
 
     expect(response.statusCode).toBe(404)
     expect(response.json()).toEqual({ error: 'exercise_not_found' })
+  })
+
+  it('GET /api/exercises/:id 的响应键只有白名单：解析后的 tests、labels、solution 都不出现', async () => {
+    const response = await build().inject({ method: 'GET', url: '/api/exercises/basics-01' })
+
+    expect(response.statusCode).toBe(200)
+    const body = response.json() as Record<string, unknown>
+    expect(body).not.toHaveProperty('tests')
+    expect(body).not.toHaveProperty('labels')
+    expect(body).not.toHaveProperty('solution')
+    expect(Object.keys(body).sort()).toEqual(
+      ['goal', 'hints', 'id', 'judge', 'language', 'startingCode', 'title'].sort(),
+    )
   })
 
   it('默认题库 curriculum/zh 经只读端点也不泄露 tests、labels 或 solution', async () => {

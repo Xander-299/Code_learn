@@ -8,7 +8,7 @@ import { FeedbackPanel } from './components/FeedbackPanel'
 import { GoalPanel } from './components/GoalPanel'
 import type { Curriculum } from './curriculum/types'
 import type { Exercise } from './exercise/types'
-import type { Feedback } from './feedback/types'
+import type { DiagnosticLocation, Feedback } from './feedback/types'
 import './app.css'
 
 export function App() {
@@ -18,6 +18,7 @@ export function App() {
   // 编辑中的代码只存在组件本地；草稿持久化属于工单 08。
   const [code, setCode] = useState('')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [diagnosticTarget, setDiagnosticTarget] = useState<DiagnosticLocation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
@@ -53,6 +54,7 @@ export function App() {
         setExercise(next)
         setCode(next.startingCode)
         setFeedback(null)
+        setDiagnosticTarget(null)
         setError(null)
         setLoadError(null)
       })
@@ -69,6 +71,7 @@ export function App() {
   function selectExercise(exerciseId: string) {
     selectionTokenRef.current += 1
     setRunning(false)
+    setDiagnosticTarget(null)
     setSelectedExerciseId(exerciseId)
   }
 
@@ -77,6 +80,7 @@ export function App() {
     const exerciseId = exercise.id
     const selectionToken = selectionTokenRef.current
     setRunning(true)
+    setDiagnosticTarget(null)
     setError(null)
     try {
       const next = await runExercise(exerciseId, code)
@@ -121,8 +125,12 @@ export function App() {
           ) : null}
           <GoalPanel exercise={exercise} />
         </div>
-        <CodeEditor value={code} onChange={setCode} />
-        <FeedbackPanel feedback={feedback} error={error} />
+        <CodeEditor value={code} onChange={setCode} diagnosticTarget={diagnosticTarget} />
+        <FeedbackPanel
+          feedback={feedback}
+          error={error}
+          onDiagnosticLocation={setDiagnosticTarget}
+        />
       </main>
     </div>
   )

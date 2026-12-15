@@ -69,9 +69,10 @@ describe('运行阶段的解析（libtest 文本）', () => {
     const outcome = parseRunOutput(capture(stdout, 101))
 
     expect(outcome.status).toBe('test_failed')
+    expect(outcome.capturedOutput).toContain('这行是学员自己 println! 出来的')
+    expect(outcome.capturedOutput).toContain('failures:')
     const failedTest = outcome.tests.find((test) => test.status === 'failed')
-    expect(failedTest?.panic).toContain('failures:')
-    expect(failedTest?.panic).toContain('这行是学员自己 println! 出来的')
+    expect(failedTest?.panic).not.toContain('这行是学员自己 println! 出来的')
     expect(failedTest?.panic).toContain('assertion failed')
   })
 
@@ -108,6 +109,7 @@ describe('运行阶段的解析（libtest 文本）', () => {
       'failures:',
       '',
       '---- b stdout ----',
+      "thread 'b' panicked at src/main.rs:9:5:",
       'boom',
       '',
       'failures:',
@@ -137,6 +139,8 @@ describe('运行阶段的解析（libtest 文本）', () => {
       '',
       '---- a stdout ----',
       '这一行长得像段标题，其实是我 println! 出来的',
+      "thread 'b' panicked at src/main.rs:9:5:",
+      'assertion failed',
       '',
       'failures:',
       '    b',
@@ -148,9 +152,132 @@ describe('运行阶段的解析（libtest 文本）', () => {
     const outcome = parseRunOutput(capture(stdout, 101))
 
     expect(outcome.status).toBe('test_failed')
+    expect(outcome.capturedOutput).toContain('---- a stdout ----')
+    expect(outcome.capturedOutput).toContain('这一行长得像段标题')
     const failedTest = outcome.tests.find((test) => test.status === 'failed')
-    expect(failedTest?.panic).toContain('---- a stdout ----')
-    expect(failedTest?.panic).toContain('这一行长得像段标题')
+    expect(failedTest?.panic).not.toContain('这一行长得像段标题')
+    expect(failedTest?.panic).toContain('assertion failed')
+  })
+
+  it('--show-output：从 successes 段取出学员 println!，静默通过的测试没有段', () => {
+    const stdout = [
+      'running 2 tests',
+      'test __hidden_tests::noisy ... ok',
+      'test __hidden_tests::quiet ... ok',
+      '',
+      'successes:',
+      '',
+      '---- __hidden_tests::noisy stdout ----',
+      'inside noisy',
+      'failures:',
+      'successes:',
+      'second line',
+      '',
+      '',
+      'successes:',
+      '    __hidden_tests::noisy',
+      '    __hidden_tests::quiet',
+      '',
+      'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+      '',
+    ].join('\n')
+
+    const outcome = parseRunOutput(capture(stdout, 0))
+
+    expect(outcome.status).toBe('passed')
+    expect(outcome.errorReason).toBeNull()
+    expect(outcome.capturedOutput).toBe('inside noisy\nfailures:\nsuccesses:\nsecond line\n')
+    expect(outcome.tests).toEqual([
+      { name: '__hidden_tests::noisy', status: 'passed' },
+      { name: '__hidden_tests::quiet', status: 'passed' },
+    ])
+  })
+
+  it('--show-output + 失败：输出与 panic 分开，成功/失败测试的输出都按测试行顺序汇合', () => {
+    const stdout = [
+      'running 2 tests',
+      'test __hidden_tests::bad_one ... FAILED',
+      'test __hidden_tests::ok_one ... ok',
+      '',
+      'successes:',
+      '',
+      '---- __hidden_tests::ok_one stdout ----',
+      'from-ok',
+      '',
+      '',
+      'successes:',
+      '    __hidden_tests::ok_one',
+      '',
+      'failures:',
+      '',
+      '---- __hidden_tests::bad_one stdout ----',
+      'before-fail',
+      'err-before-fail',
+      "thread '__hidden_tests::bad_one' panicked at src/main.rs:6:83:",
+      'assertion `left == right` failed',
+      '  left: 1',
+      ' right: 2',
+      'note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace',
+      '',
+      '',
+      'failures:',
+      '    __hidden_tests::bad_one',
+      '',
+      'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+      '',
+    ].join('\n')
+
+    const outcome = parseRunOutput(capture(stdout, 101))
+
+    expect(outcome.status).toBe('test_failed')
+    expect(outcome.capturedOutput).toBe('before-fail\nerr-before-fail\nfrom-ok\n')
+    const bad = outcome.tests.find((test) => test.name === '__hidden_tests::bad_one')
+    expect(bad?.panic).toContain('assertion `left == right` failed')
+    expect(bad?.panic).toContain('left: 1')
+    expect(bad?.panic).not.toContain('before-fail')
+    const ok = outcome.tests.find((test) => test.name === '__hidden_tests::ok_one')
+    expect(ok?.panic).toBeUndefined()
+  })
+
+  it('--show-output 且全失败时接受空的 successes 区，仍然取出各失败测试打印', () => {
+    const stdout = [
+      'running 2 tests',
+      'test __hidden_tests::bad_one ... FAILED',
+      'test __hidden_tests::bad_two ... FAILED',
+      '',
+      'successes:',
+      '',
+      'successes:',
+      '',
+      'failures:',
+      '',
+      '---- __hidden_tests::bad_one stdout ----',
+      'before-fail',
+      "thread '__hidden_tests::bad_one' panicked at src/main.rs:3:53:",
+      'assertion `left == right` failed',
+      '  left: 1',
+      ' right: 2',
+      '',
+      '---- __hidden_tests::bad_two stdout ----',
+      "thread '__hidden_tests::bad_two' panicked at src/main.rs:4:28:",
+      'assertion `left == right` failed',
+      '  left: 2',
+      ' right: 3',
+      '',
+      '',
+      'failures:',
+      '    __hidden_tests::bad_one',
+      '    __hidden_tests::bad_two',
+      '',
+      'test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+      '',
+    ].join('\n')
+
+    const outcome = parseRunOutput(capture(stdout, 101))
+
+    expect(outcome.status).toBe('test_failed')
+    expect(outcome.capturedOutput).toBe('before-fail\n')
+    expect(outcome.tests.every((test) => test.status === 'failed')).toBe(true)
   })
 
   it('逐条行数与 "running N tests" 对不上 → test_error', () => {
@@ -176,6 +303,7 @@ describe('运行阶段的解析（libtest 文本）', () => {
       'failures:',
       '',
       '---- b stdout ----',
+      "thread 'b' panicked at src/main.rs:9:5:",
       'boom',
       '',
       'failures:',

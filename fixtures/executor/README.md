@@ -4,6 +4,8 @@
 
 ## 录的是什么
 
+> 录这四份时（02a）运行阶段还没有 `--show-output`；07 起运行命令带该参数，libtest 会在测试行后多出 `successes:` 段并捕获学员打印内容。四份录制保持原样，解析器同时接受两种形状，新形状由 `packages/executor/src/parseLibtest.test.ts` 与 `apps/server/src/run/realExecutor.integration.test.ts` 覆盖。
+
 **Execution Sandbox** 里被编译的文件就是 `cases/*/main.rs`：**Learner** 的源码在前，**Hidden Test** 以 `mod __hidden_tests { use super::*; … }` 追加在末尾（ADR 0006 的注入方式，因此学员看到的行号不变）。运行阶段只跑 `__hidden_tests` 这一组，所以输出里的测试名都带这个前缀。
 
 crate 形状由 `record.sh` 生成，固定为：

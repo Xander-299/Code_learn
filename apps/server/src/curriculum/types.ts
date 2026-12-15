@@ -27,9 +27,12 @@ export interface ExerciseDocument extends ExerciseMeta {
   /**
    * 下面三节只供服务端内部使用：06 注入 **Hidden Test**、09 做门禁。
    * 它们永不出现在任何只读响应里（`docs/spec.md` §5.3）。
+   *
+   * `tests` 是去掉 Markdown fence 之后的 Rust 源码（`judge: compile` 时为 null）；
+   * `labels` 是 YAML 映射解析出的「测试函数名 → **Test Label**」（`judge: compile` 时为 null）。
    */
   tests: string | null
-  labels: string | null
+  labels: Record<string, string> | null
   solution: string | null
 }
 

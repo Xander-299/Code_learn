@@ -215,6 +215,17 @@ function parseExerciseFile(filePath: string, idFromFilename: string): ExerciseDo
     )
   }
 
+  // 06 要把这两节真正交给执行器：测试去掉 fence 原样注入，标签解析成「测试函数名 → Test Label」。
+  let tests: string | null = null
+  let labels: Record<string, string> | null = null
+  if (judge === 'tests') {
+    tests = extractFencedBlock(sections.get('tests') ?? '', filePath, 'tests')
+    if (tests.trim() === '') {
+      throw new CurriculumLoadError(`Exercise 的 --tests-- 不能为空：${filePath}`)
+    }
+    labels = parseLabels(sections.get('labels') ?? '', filePath)
+  }
+
   const goalSection = sections.get('goal')
   if (goalSection === undefined) {
     throw new CurriculumLoadError(`Exercise 缺少 --goal-- 小节：${filePath}`)
@@ -256,8 +267,8 @@ function parseExerciseFile(filePath: string, idFromFilename: string): ExerciseDo
     goal,
     startingCode,
     hints: hintsSection === undefined ? [] : parseHints(hintsSection, filePath),
-    tests: sections.get('tests') ?? null,
-    labels: sections.get('labels') ?? null,
+    tests,
+    labels,
     solution: sections.get('solution') ?? null,
   }
 }
@@ -394,6 +405,42 @@ function parseHints(section: string, filePath: string): string[] {
   }
 
   return hints
+}
+
+/** `--labels--` 是 YAML 映射：测试函数名 → **Test Label**（`docs/spec.md` §3.4）。 */
+function parseLabels(section: string, filePath: string): Record<string, string> {
+  const yamlText = extractFencedBlock(section, filePath, 'labels')
+
+  let parsed: unknown
+  try {
+    parsed = parse(yamlText)
+  } catch (error) {
+    throw new CurriculumLoadError(
+      `Exercise 的 --labels-- 不是合法 YAML：${filePath}（${describeError(error)}）`,
+    )
+  }
+  if (!isRecord(parsed)) {
+    throw new CurriculumLoadError(`Exercise 的 --labels-- 必须是 YAML 映射：${filePath}`)
+  }
+
+  // 用无原型对象：`__proto__` / `constructor` / `toString` 这类测试函数名是合法的 YAML 键，
+  // 普通 `{}` 会把 `__proto__` 赋值吞成原型设置，或让运行时的 `labels[name]` 命中原型链。
+  const labels: Record<string, string> = Object.create(null) as Record<string, string>
+  for (const [testName, label] of Object.entries(parsed)) {
+    if (testName.trim() === '') {
+      throw new CurriculumLoadError(`Exercise 的 --labels-- 有空的测试函数名：${filePath}`)
+    }
+    if (typeof label !== 'string' || label.trim() === '') {
+      throw new CurriculumLoadError(
+        `Exercise 的 --labels-- 里 ${testName} 的 Test Label 必须是非空字符串：${filePath}`,
+      )
+    }
+    labels[testName] = label
+  }
+  if (Object.keys(labels).length === 0) {
+    throw new CurriculumLoadError(`Exercise 的 --labels-- 不能为空：${filePath}`)
+  }
+  return labels
 }
 
 function listMarkdownFiles(dir: string): string[] {

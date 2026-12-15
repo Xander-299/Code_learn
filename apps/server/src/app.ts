@@ -12,7 +12,7 @@ export type AppOptions = {
   /** 03 的契约测试注入确定性假执行器；不传时用 02f 的真执行器。 */
   runExecutor?: RunExecutor
   /** 真执行器的配置（镜像、空闲回收、每个 Run 的记录回调）。只在没有注入 `runExecutor` 时用。 */
-  realExecutor?: RealExecutorOptions
+  realExecutor?: Omit<RealExecutorOptions, 'curriculum'>
   /** 题库；不传时从 `curriculumRoot` 加载。测试可以注入内存里的题库。 */
   curriculum?: Curriculum
   /** 题库根目录；默认是仓库里的 `curriculum/zh`。 */
@@ -34,6 +34,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     options.runExecutor ??
     createRealExecutor({
       ...options.realExecutor,
+      curriculum,
       recordRun:
         options.realExecutor?.recordRun ??
         ((record) => {

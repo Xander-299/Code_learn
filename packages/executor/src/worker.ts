@@ -33,9 +33,11 @@ import { messageOf } from './text.js'
  * **stdout 只走协议**：cargo 的输出被收进手里交给解析器，绝不落到 stdout 上。
  * 给人看的日志一律走 stderr，驱动层会把它们收起来在失败时打出来。
  *
- * **编译与运行是两次调用**（规格「编译与运行必须分两次调用」）：第一次 `cargo test --no-run
- * --message-format=json` 只编译、诊断从它的 JSON 流里取；编译成功才第二次跑测试，且只跑
- * 注入的那个模块。编译失败就停在 `compile_error`，运行阶段一次都不调用。
+ * **编译与运行是两次调用**（规格「编译与运行必须分两次调用」）：`judge: tests` 的请求第一次
+ * `cargo test --no-run --message-format=json` 只编译、诊断从它的 JSON 流里取；编译成功才
+ * 第二次跑测试，且只跑注入的那个模块。`judge: compile`（`tests: null`）只跑
+ * `cargo build --message-format=json`（ADR 0008），不注入测试、不进运行阶段。编译失败就停在
+ * `compile_error`，运行阶段一次都不调用。
  *
  * **两段预算与输出上限是 02e 施加的**（规格「资源上限」）：每段的墙钟预算来自请求的
  * `limits`，CPU 用 cgroup 的 `usage_usec` 增量、内存与输出上限按 `src/budgets.ts` 里的规格值；
@@ -66,7 +68,7 @@ path = "src/main.rs"
  * 运行阶段的内存上限靠 `ulimit -v`（地址空间，KiB）施加（规格表里运行 512 MiB；编译 2 GiB
  * 是容器整体的 `--memory`，见 `src/driver.ts`）。地址空间比 RSS 严，取舍写在工单 Comments。
  */
-const RUN_PHASE_COMMAND = `ulimit -v ${RUN_MEMORY_LIMIT_KIB}; exec cargo test --offline -- --test-threads=1 "$1"`
+const RUN_PHASE_COMMAND = `ulimit -v ${RUN_MEMORY_LIMIT_KIB}; exec cargo test --offline -- --test-threads=1 --show-output "$1"`
 
 function log(line: string): void {
   process.stderr.write(`[worker] ${line}\n`)
@@ -132,7 +134,13 @@ async function handle(line: string, toolchain: string): Promise<ResultMessage> {
     return { type: 'result', ...failureFeedback(request.runId, toolchain) }
   }
 
-  const compiled = await runProcess('cargo', ['test', '--no-run', '--message-format=json'], {
+  // `tests: null` 是 `judge: compile`：没有 Hidden Test，判定就是 `cargo build` 成功
+  // （ADR 0008）。有测试时才是 §6.2 的 `cargo test --no-run`，把测试 harness 也编译出来。
+  const compileArgs =
+    request.tests === null
+      ? ['build', '--message-format=json']
+      : ['test', '--no-run', '--message-format=json']
+  const compiled = await runProcess('cargo', compileArgs, {
     cwd: WORK_DIR,
     wallClockMs: request.limits.compileMs,
     cpuBudgetMs: COMPILE_CPU_MS,
@@ -190,10 +198,10 @@ async function handle(line: string, toolchain: string): Promise<ResultMessage> {
       compile: compilePhase,
       run: {
         outcome: run.outcome,
-        // 运行阶段的标准输出是**学员程序自己**的输出（GLOSSARY 的 Feedback）。跑测试时
-        // `cargo test` 的 stdout 是 libtest 的判定文本、stderr 是 cargo 的进度行，两者都不
-        // 是学员程序说的话；失败测试被捕获的输出已经在它那条的 panic 里。
-        stdout: '',
+        // 运行阶段的标准输出是**学员程序自己**的输出（GLOSSARY 的 Feedback）。解析器从
+        // libtest 的 `--show-output` 段里剥出学员测试期间打印的内容；libtest 的测试行与
+        // cargo 的进度行都不进 Feedback。
+        stdout: run.outcome.capturedOutput,
         stderr: '',
         ms: run.ms,
         truncated: run.truncated,
@@ -203,7 +211,7 @@ async function handle(line: string, toolchain: string): Promise<ResultMessage> {
 }
 
 /**
- * 运行阶段：`cargo test --offline -- --test-threads=1 <模块>`，只跑注入的那个模块
+ * 运行阶段：`cargo test --offline -- --test-threads=1 --show-output <模块>`，只跑注入的那个模块
  * （规格「注入与过滤」）。学员自己写的 `#[test]` 因此不参与判定。
  *
  * 这一段另加运行阶段的 512 MiB 地址空间上限（`ulimit -v`）：容器整体是编译阶段的 2 GiB，
@@ -219,12 +227,15 @@ async function runHiddenTests(
     wallClockMs: limits.runMs,
     cpuBudgetMs: RUN_CPU_MS,
     outputLimitBytes: OUTPUT_LIMIT_BYTES,
+    // `--show-output` 把学员打印印在段体里；按 libtest 骨架保真收集，学员段体与 panic
+    // 各有 256 KiB 上限，任意多条测试的大段打印都不会截掉后方的 panic 或汇总行。
+    libtestOutputLimitBytes: OUTPUT_LIMIT_BYTES,
   })
   if (ran.spawnError !== null) {
     const reason = `运行阶段的 cargo 调用失败：${ran.spawnError}`
     log(`${runId}: ${reason}`)
     return {
-      outcome: { status: 'test_error', tests: [], errorReason: reason },
+      outcome: { status: 'test_error', tests: [], errorReason: reason, capturedOutput: '' },
       ms: 0,
       truncated: ran.truncated,
     }
@@ -235,7 +246,7 @@ async function runHiddenTests(
     let tests: TestResult[] = []
     if (completed.length > 0) {
       const named = readHiddenTestResults(
-        { status: 'timeout', tests: completed, errorReason: null },
+        { status: 'timeout', tests: completed, errorReason: null, capturedOutput: '' },
         module,
       )
       if (typeof named === 'string') {
@@ -245,7 +256,7 @@ async function runHiddenTests(
       }
     }
     return {
-      outcome: { status: 'timeout', tests, errorReason: null },
+      outcome: { status: 'timeout', tests, errorReason: null, capturedOutput: '' },
       ms: ran.ms,
       truncated: ran.truncated,
     }
@@ -260,13 +271,31 @@ async function runHiddenTests(
     const tests = readHiddenTestResults(outcome, module)
     if (typeof tests === 'string') {
       log(`${runId}: 运行阶段判不了：${tests}`)
-      outcome = { status: 'test_error', tests: [], errorReason: tests }
+      outcome = { status: 'test_error', tests: [], errorReason: tests, capturedOutput: '' }
     } else {
       outcome = { ...outcome, tests }
     }
   }
 
-  return { outcome, ms: ran.ms, truncated: ran.truncated }
+  let truncated = ran.truncated
+  const visible = truncateUtf8(outcome.capturedOutput, OUTPUT_LIMIT_BYTES)
+  if (visible.truncated) {
+    outcome = { ...outcome, capturedOutput: visible.text }
+    truncated = { ...truncated, stdout: true }
+  }
+  return { outcome, ms: ran.ms, truncated }
+}
+
+/** 学员可见的标准输出按 UTF-8 字节截到上限，不切坏最后一个多字节字符。 */
+function truncateUtf8(
+  text: string,
+  maxBytes: number,
+): { text: string; truncated: boolean } {
+  const bytes = Buffer.from(text, 'utf8')
+  if (bytes.length <= maxBytes) return { text, truncated: false }
+  let end = maxBytes
+  while (end > 0 && ((bytes[end] ?? 0) & 0b1100_0000) === 0b1000_0000) end -= 1
+  return { text: bytes.subarray(0, end).toString('utf8'), truncated: true }
 }
 
 /**

@@ -14,6 +14,11 @@ import type { Curriculum } from '../curriculum/types'
 import type { Exercise } from '../exercise/types'
 import type { Feedback } from '../feedback/types'
 
+// jsdom 的 Range 没有布局矩形；CodeMirror 在诊断跳转后测量滚动位置时会读它。
+if (typeof Range !== 'undefined' && typeof Range.prototype.getClientRects !== 'function') {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+}
+
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -267,6 +272,60 @@ describe('题库驱动的三栏界面', () => {
     expect(payload.code).toBe(exercises['basics-01']?.startingCode)
     expect(payload.learnerId.length).toBeGreaterThan(0)
     expect(localStorage.getItem('learnerId')).toBe(payload.learnerId)
+  })
+
+  it('点 Diagnostic 的源码位置会跳到编辑器对应行并高亮', async () => {
+    stubApi({ feedback: testFailedFeedback })
+    const { container } = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Feedback' }).textContent).toContain(
+        'warning: unused variable: `x`',
+      )
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'src/main.rs:2:9' }))
+
+    await waitFor(() => {
+      const target = container.querySelector('.cm-diagnostic-target')
+      expect(target?.textContent).toContain('// TODO: basics-01')
+    })
+    expect(
+      screen.getByRole('region', { name: '代码编辑器' }).getAttribute('data-diagnostic-line'),
+    ).toBe('2')
+  })
+
+  it('全部通过时右栏显示清晰的「通过」状态，而不是空面板', async () => {
+    const passedFeedback: Feedback = {
+      ...testFailedFeedback,
+      status: 'passed',
+      diagnostics: [],
+      stdout: '',
+      tests: [
+        {
+          name: 'counts_three_words',
+          label: '三个单词按空白切开，应返回 3',
+          status: 'passed',
+        },
+      ],
+    }
+    stubApi({ feedback: passedFeedback })
+    const { container } = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+
+    await waitFor(() => {
+      expect(container.querySelector('.feedback__status-card')?.textContent).toContain('通过')
+    })
+    expect(
+      container.querySelector('.feedback__status-card')?.getAttribute('data-tone'),
+    ).toBe('success')
+    expect(screen.getByRole('region', { name: 'Feedback' }).textContent).toContain(
+      '这次 Run 已通过全部判定',
+    )
   })
 
   it('切题后，旧题在途的 Run 结果不会落到新题下面', async () => {

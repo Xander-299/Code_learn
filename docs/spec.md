@@ -242,6 +242,8 @@ Content-Type: application/json
 
 **`test_error` 必须与 `test_failed` 严格分开**：前者是我们的 bug，后者是学员的问题。把它们混成一种状态，学员会为自己的正确代码道歉。
 
+**`judge: tests` 的诊断不得泄露注入的 Hidden Test**：服务端只保留所有 span 以及 `rendered` 中出现的 `src/main.rs` 行号都落在学员源码行数之内的 Diagnostic（没有位置引用的构建级诊断可以保留）。只指向注入模块的编译失败仍是 `compile_error`，不冒充平台错误；过滤后没有可见 Diagnostic 时，反馈面板给出通用提示，请学员对照 Goal 检查函数名、参数与返回类型，不展示隐藏测试内容。`judge: compile` 不注入测试，不做这项过滤。
+
 **Sample Solution 只通过响应附带，不设单独端点**——「通过了」这个事实由服务端在一次 Run 里刚刚亲自判定过，不需要额外的自证或存储。
 
 ### 5.3 其余端点
@@ -302,11 +304,15 @@ Content-Type: application/json
 ### 6.2 一次 Run 的内部动作
 
 1. 在 worker 的工作目录里写 `Cargo.toml`（固定内容，无依赖）与 `src/main.rs`。
-2. 把 `--tests--` 包进 `mod __hidden_tests { use super::*; … }`，**追加到 `src/main.rs` 末尾**。学员代码的行号因此完全不变。
-3. 先跑 `cargo test --no-run --message-format=json` 只做编译，诊断从这个调用的 JSON 流里取；编译成功后再跑 `cargo test --offline -- --test-threads=1 __hidden_tests`，只跑我们那个模块——学员自己写的 `#[test]` 不参与判定。
+2. `judge: tests`：把 `--tests--` 包进 `mod __hidden_tests { use super::*; … }`，**追加到 `src/main.rs` 末尾**。学员代码的行号因此完全不变。`judge: compile`：不注入任何测试（请求里的 `tests` 为 `null`）。
+3. `judge: tests`：先跑 `cargo test --no-run --message-format=json` 只做编译，诊断从这个调用的 JSON 流里取；编译成功后再跑 `cargo test --offline -- --test-threads=1 --show-output __hidden_tests`，只跑我们那个模块——学员自己写的 `#[test]` 不参与判定。`judge: compile`：只跑 `cargo build --message-format=json`（ADR 0008），编译成功即 `passed`，不进入运行阶段。
 4. 编译与运行分两个预算（见下表）。超时先 `SIGTERM`，宽限后 `SIGKILL`。
 5. 解析 `cargo` 的 `--message-format=json` 输出：结构化数据驱动 UI，同时保留每条的 `rendered` 字段作为原文视图。
 6. 按测试函数名把结果与 **Test Label** 对上，返回 `Feedback`。
+
+**学员标准输出的来源**：`judge: tests` 的运行阶段带 `--show-output`，解析器从 libtest 的 `successes:` / `failures:` 段取出测试执行期间学员代码 `println!` / `eprintln!` 的内容（libtest 捕获时合并为一路），按测试顺序写入 `Feedback.stdout`；测试行、cargo 进度行与 panic 壳都不进入 `stdout`。`fn main()` 不会被 `cargo test` 执行，`judge: compile` 不进入运行阶段，因此这两类代码里的 `println!` 不产生 `stdout`。
+
+**学员大段输出仍不拖垮判定**：运行阶段 worker 按 libtest 结构收集 stdout，单条 stdout 的总保留量不超过 256 KiB（骨架最多 7/8，失败测试 panic 合计最多 1/16，学员段体最多 1/16）；一次 Run 最多接受 256 条 **Hidden Test**，且单条测试的全名（含模块前缀，按 UTF-8 字节）不超过 128 字节；超出规模按平台/题库错误处理。测试行、段标题、`successes:` / `failures:` 关闭行与名单、汇总行等骨架全保留；关闭行必须在段体结束后与测试行完全对应的名单及终止行一起确认，且候选关闭块本身也受字节预算约束；写在段体里的伪造已知测试名标题、关闭块、裸汇总行与段体外的伪造 `running N tests` 行不能消耗骨架预算、不能重置 panic 预算，汇总行只有直到流尾仍无更多非空内容才算真实；首次结果区开始后不再接受新的测试行。学员段体（`---- <名字> stdout ----` 中 panic 头之前的内容）超出段体预算只丢段体并置 `truncated.stdout: true`；失败测试的 panic 正文超限时保留 panic 头与已到正文并追加「已截断」标记。超出预算仍继续读流，所以无论多少条测试打印大段内容，都不会截掉后方测试的 panic 或汇总行。未结束的超长行也按字节切块，收集器缓冲有界。解析完成后，学员可见的 `Feedback.stdout` 再按 UTF-8 字节裁到 256 KiB 以内；判定仍来自完整骨架，不因学员打印超过可见上限落 `test_error`。
 
 ### 6.3 资源上限
 
@@ -318,6 +324,8 @@ Content-Type: application/json
 | pids | 512 | 512 |
 | 网络 | 无 | 无 |
 | 单流输出截断 | 256 KiB | 256 KiB |
+
+`judge: compile` 的 `cargo build` 沿用同一组编译阶段预算（30 s 墙钟 / 20 s CPU / 2 GiB），没有运行阶段。
 
 2 GiB 是编译阶段的下限，不是宽裕值：`rustc` 之后还要跑链接器，512 MiB 只够 hello-world。详见 [code-execution-substrates.md](./research/code-execution-substrates.md)。
 
@@ -338,7 +346,7 @@ Content-Type: application/json
 - **草稿**：每个 Exercise 一份，键 `draft:<exerciseId>`，存 localStorage。切换题目再切回来，代码还在。
 - **进度**：键 `progress:<learnerId>`，值是 `{ exerciseId: 'passed' | 'attempted' }`。它只是**上次结果的缓存**，不是权威状态——权威状态是「重跑一次」。UI 不因它做任何门禁。
 - **编辑器**：单文件、500 行以内、Rust 语法高亮。不引入语言服务。
-- **Feedback 渲染**：默认显示每条 diagnostic 的 `rendered` 原文，行号可点击跳编辑器并高亮；测试区按 Test Label 逐条列出，失败项展开 panic 文本。
+- **Feedback 渲染**：默认显示每条 diagnostic 的 `rendered` 原文，源码位置可点击跳编辑器并高亮；测试区按 Test Label 逐条列出，失败项展示期望值与实际值（来自 `left:` / `right:`）以及 panic 正文（不展示 harness 的 thread/注入模块外壳）；学员的 `stdout` 可见，只在非空时渲染「标准输出」区块，任一截断标记为真时提示这次 Run 的输出超过上限、反馈内容可能不完整（不声称学员打印了多少）；`eprintln!` 被 libtest 合并进 `Feedback.stdout`，`Feedback.stderr` 仍为空串，只有非空时才显示「标准错误」区块；六种状态各有明确标题与说明，平台错误与学员代码失败使用不同措辞与视觉语气，`timeout` 说明编译或运行超过时间上限并指出死循环或死锁的可能，`passed` 即使没有测试项也显示「通过」。
 
 ---
 

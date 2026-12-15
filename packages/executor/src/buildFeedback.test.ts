@@ -53,7 +53,12 @@ describe('合成 Feedback', () => {
         truncated: NOT_TRUNCATED,
       },
       run: {
-        outcome: { status: 'passed', tests: [{ name: 'a', status: 'passed' }], errorReason: null },
+        outcome: {
+          status: 'passed',
+          tests: [{ name: 'a', status: 'passed' }],
+          errorReason: null,
+          capturedOutput: '',
+        },
         stdout: '不该出现的输出',
         stderr: '',
         ms: 140,
@@ -179,7 +184,7 @@ describe('合成 Feedback', () => {
       toolchain: TOOLCHAIN,
       compile: { ...compileSucceeded, truncated: NOT_TRUNCATED },
       run: {
-        outcome: { status: 'timeout', tests: [], errorReason: null },
+        outcome: { status: 'timeout', tests: [], errorReason: null, capturedOutput: '' },
         stdout: '',
         stderr: '',
         ms: 5_000,

@@ -1,13 +1,19 @@
 import { WorkerPool } from '@code-learn/executor'
 import type {
   Feedback as ExecutorFeedback,
+  HiddenTests,
   SandboxRunRequest,
   WorkerPoolOptions,
   WorkerPoolRunInfo,
 } from '@code-learn/executor'
 
+import type { Curriculum, ExerciseDocument } from '../curriculum/types.js'
 import type { Feedback, RunStatus, TestResult } from './contract.js'
 import type { RunExecutor, RunInput } from './executor.js'
+import { learnerDiagnostics } from './learnerDiagnostics.js'
+
+/** **Hidden Test** 的模块名：与 ADR 0006、`docs/spec.md` §6.2 的 `mod __hidden_tests` 一致。 */
+export const HIDDEN_TEST_MODULE = '__hidden_tests'
 
 /** 一次 Run 结束时的记录：耗时与冷/热路径。 */
 export interface RunRecord {
@@ -37,6 +43,11 @@ export interface WorkerPoolLike {
 }
 
 export interface RealExecutorOptions {
+  /**
+   * 题库：按 `exerciseId` 查 `judge`、`--tests--` 与 `--labels--`（06）。
+   * 路由在调用执行器前已经确认 `exerciseId` 存在；这里仍要查，因为测试与标签只存在于题库内部。
+   */
+  curriculum: Curriculum
   /** 已经建好的池（测试注入）。默认新建一个 `WorkerPool`。 */
   pool?: WorkerPoolLike
   /** 新建 `WorkerPool` 时的配置（镜像、runtime、空闲回收时长等）。 */
@@ -50,25 +61,43 @@ export interface RealRunExecutor extends RunExecutor {
 }
 
 /**
- * 把 02f 交付的 `WorkerPool` 接到 03 的 `RunExecutor` 缝上（工单 04）。
+ * 把 02f 交付的 `WorkerPool` 接到 03 的 `RunExecutor` 缝上（工单 04），并按题库的 `judge`
+ * 决定这次 Run 走哪条判定路径（工单 06）：
  *
- * 一次 Run 的输入是学员源码与学员标识；题库与 **Hidden Test** 注入在 05 / 06，所以这里
- * 先以 `tests: null` 只做编译，`tests` 的结果在 06 之前恒为空。执行器的五种状态原样进入
- * 学员可见的契约（`quota` 由 API 层产生，见 10）。
+ * - `judge: tests`：把题库的 `--tests--` 作为一组 **Hidden Test** 交给 worker（它负责包进
+ *   `mod __hidden_tests` 并追加到源码末尾之后），回来的逐条结果按函数名配上 **Test Label**；
+ * - `judge: compile`：`tests: null`，不注入任何测试；编译成功即 `passed`。
+ *
+ * 执行器的五种状态原样进入学员可见的契约（`quota` 由 API 层产生，见 10）。
  */
-export function createRealExecutor(options: RealExecutorOptions = {}): RealRunExecutor {
+export function createRealExecutor(options: RealExecutorOptions): RealRunExecutor {
   const pool = options.pool ?? new WorkerPool(options.poolOptions)
+  const curriculum = options.curriculum
 
   return {
     async execute(input: RunInput): Promise<Feedback> {
+      const exercise = curriculum.exercises.get(input.exerciseId)
+      if (exercise === undefined) {
+        return platformFailure(input.runId, `题库里没有 Exercise ${input.exerciseId}`)
+      }
+
+      const hidden = hiddenTestsFor(exercise)
+      if (typeof hidden === 'string') {
+        return platformFailure(input.runId, hidden)
+      }
+
       const startedAt = Date.now()
       const { feedback, coldStart } = await pool.runWithInfo({
         runId: poolRunId(input.learnerId, input.runId),
         source: input.code,
-        tests: null,
+        tests: hidden,
       })
       const elapsedMs = Date.now() - startedAt
-      const mapped = toFeedback(input.runId, feedback)
+      const mapped = toFeedback(input.runId, feedback, exercise, input.code)
+      const result =
+        typeof mapped === 'string'
+          ? platformFailure(input.runId, mapped, feedback.toolchain)
+          : mapped
 
       if (options.recordRun !== undefined) {
         try {
@@ -76,11 +105,11 @@ export function createRealExecutor(options: RealExecutorOptions = {}): RealRunEx
             runId: input.runId,
             exerciseId: input.exerciseId,
             learnerId: input.learnerId,
-            status: mapped.status,
-            toolchain: mapped.toolchain,
+            status: result.status,
+            toolchain: result.toolchain,
             compileMs: feedback.compileMs,
             runMs: feedback.runMs,
-            durationMs: mapped.durationMs,
+            durationMs: result.durationMs,
             elapsedMs,
             worker: coldStart ? 'cold' : 'warm',
           })
@@ -91,12 +120,41 @@ export function createRealExecutor(options: RealExecutorOptions = {}): RealRunEx
         }
       }
 
-      return mapped
+      return result
     },
 
     close(): Promise<void> {
       return pool.close()
     },
+  }
+}
+
+/**
+ * 一次 Run 该带什么测试进 worker：
+ * - `judge: compile` → `null`（不注入任何测试，编译成功即通过）；
+ * - `judge: tests` → 题库的 `--tests--`；题库缺测试或标签是内容/平台错误，返回原因。
+ */
+function hiddenTestsFor(exercise: ExerciseDocument): HiddenTests | null | string {
+  if (exercise.judge === 'compile') return null
+  if (exercise.tests === null || exercise.labels === null) {
+    return `Exercise ${exercise.id} 声明 judge: tests，但题库里缺少 --tests-- 或 --labels--`
+  }
+  return { module: HIDDEN_TEST_MODULE, code: exercise.tests }
+}
+
+/** 平台/题库自己的问题：落 `test_error`，不冒充学员的 `compile_error` 或 `test_failed`。 */
+function platformFailure(runId: string, reason: string, toolchain = ''): Feedback {
+  process.stderr.write(`[server] Run ${runId} 落 test_error：${reason}\n`)
+  return {
+    runId,
+    status: 'test_error',
+    diagnostics: [],
+    stdout: '',
+    stderr: '',
+    tests: [],
+    truncated: { stdout: false, stderr: false },
+    durationMs: 0,
+    toolchain,
   }
 }
 
@@ -109,26 +167,42 @@ function poolRunId(learnerId: string, runId: string): string {
   return `${key}:${runId}`
 }
 
-function toFeedback(runId: string, feedback: ExecutorFeedback): Feedback {
+function toFeedback(
+  runId: string,
+  feedback: ExecutorFeedback,
+  exercise: ExerciseDocument,
+  source: string,
+): Feedback | string {
+  const labels = exercise.labels
+  const tests: TestResult[] = []
+  for (const test of feedback.tests) {
+    // 只认题库自己的键：`toString` / `constructor` 之类会命中原型链，不能冒充 Test Label。
+    const label = labels !== null && Object.hasOwn(labels, test.name) ? labels[test.name] : undefined
+    if (label === undefined) {
+      return `Hidden Test ${test.name} 在题库的 --labels-- 里没有对应的 Test Label`
+    }
+    tests.push({
+      name: test.name,
+      label,
+      status: test.status,
+      ...(test.panic === undefined ? {} : { panic: test.panic }),
+    })
+  }
+
   return {
     runId,
     status: feedback.status,
-    diagnostics: feedback.diagnostics,
+    // `judge: tests` 的诊断来自「学员源码 + 注入模块」的整体编译：过滤掉指向注入模块的条目，
+    // 源码片段与注入行号都不进入学员可见的 Feedback。`judge: compile` 从不注入测试。
+    diagnostics:
+      exercise.judge === 'tests'
+        ? learnerDiagnostics(feedback.diagnostics, source)
+        : feedback.diagnostics,
     stdout: feedback.stdout,
     stderr: feedback.stderr,
-    tests: feedback.tests.map(toTestResult),
+    tests,
     truncated: feedback.truncated,
     durationMs: feedback.compileMs + (feedback.runMs ?? 0),
     toolchain: feedback.toolchain,
-  }
-}
-
-function toTestResult(test: ExecutorFeedback['tests'][number]): TestResult {
-  return {
-    name: test.name,
-    // **Test Label** 属于题库，06 才把它们对到函数名上；04 没有 Hidden Test，这里先放函数名。
-    label: test.name,
-    status: test.status,
-    ...(test.panic === undefined ? {} : { panic: test.panic }),
   }
 }

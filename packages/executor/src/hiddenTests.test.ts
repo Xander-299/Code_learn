@@ -16,7 +16,7 @@ const SOURCE = 'fn main() {\n    println!("hi");\n}\n'
 const outcomeOf = (
   tests: TestResult[],
   status: RunOutcome['status'] = 'passed',
-): RunOutcome => ({ status, tests, errorReason: null })
+): RunOutcome => ({ status, tests, errorReason: null, capturedOutput: '' })
 
 describe('注入：包进独立模块、追加到源码末尾之后', () => {
   it('测试模块追加在末尾，学员的每一行原位不动', () => {

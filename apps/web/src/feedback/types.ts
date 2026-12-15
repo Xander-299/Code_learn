@@ -33,6 +33,12 @@ export interface DiagnosticSpan {
   columnEnd: number
 }
 
+/** 右栏 Diagnostic 上可点击的位置，交给编辑器跳转并高亮。 */
+export interface DiagnosticLocation {
+  line: number
+  column?: number
+}
+
 export interface TestResult {
   name: string
   label: string

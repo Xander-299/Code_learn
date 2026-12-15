@@ -2,7 +2,7 @@ import type { PhaseCapture } from './capture.js'
 import type { Diagnostic, DiagnosticLevel, DiagnosticSpan } from './feedback.js'
 import { excerpt } from './text.js'
 
-/** 编译阶段（`cargo test --no-run --message-format=json`）的判定。 */
+/** 编译阶段（`cargo test --no-run` 或 `cargo build` 的 `--message-format=json`）的判定。 */
 export interface CompileOutcome {
   /**
    * 解析器自己只会给出 `ok` / `compile_error` / `test_error`；`timeout` 由 worker 在
@@ -24,7 +24,8 @@ const DIAGNOSTIC_LEVELS: readonly DiagnosticLevel[] = ['error', 'warning', 'note
 const IGNORED_REASONS: readonly string[] = ['compiler-artifact', 'build-script-executed']
 
 /**
- * 把 `cargo test --no-run --message-format=json` 的 JSON Lines 输出变成 **Diagnostic** 列表。
+ * 把编译阶段（`cargo test --no-run` / `cargo build` 的 `--message-format=json`）的 JSON Lines
+ * 输出变成 **Diagnostic** 列表。
  *
  * 判据是 cargo 自己说的 `build-finished.success`，不是退出码也不是「有没有 error 字样」：
  * 退出码会被 wrapper 与信号搅浑，而错认一次编译失败，学员就会为自己写对的代码道歉。
