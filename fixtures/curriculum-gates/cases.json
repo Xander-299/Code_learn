@@ -1,0 +1,121 @@
+{
+  "cases": [
+    {
+      "gate": "G1",
+      "dir": "g1-orphan",
+      "failures": [
+        {
+          "exerciseId": "missing-01",
+          "item": "index.yaml",
+          "messageIncludes": "引用了不存在的文件"
+        },
+        {
+          "exerciseId": "orphan-01",
+          "item": "chapters/basics/orphan-01.md",
+          "messageIncludes": "索引未列出的 Exercise 文件"
+        }
+      ]
+    },
+    {
+      "gate": "G2",
+      "dir": "g2-reference-fails",
+      "failures": [
+        {
+          "exerciseId": "sample-01",
+          "item": "Reference Solution",
+          "messageIncludes": "status=test_failed"
+        }
+      ]
+    },
+    {
+      "gate": "G3",
+      "dir": "g3-judge-mismatch",
+      "failures": [
+        {
+          "exerciseId": "compile-with-tests",
+          "item": "--tests--",
+          "messageIncludes": "judge: compile"
+        },
+        {
+          "exerciseId": "compile-with-tests",
+          "item": "--labels--",
+          "messageIncludes": "judge: compile"
+        },
+        {
+          "exerciseId": "compile-with-labels",
+          "item": "--labels--",
+          "messageIncludes": "judge: compile"
+        },
+        {
+          "exerciseId": "tests-without-labels",
+          "item": "--labels--",
+          "messageIncludes": "judge: tests 缺少 --labels--"
+        }
+      ]
+    },
+    {
+      "gate": "G4",
+      "dir": "g4-label-mismatch",
+      "failures": [
+        {
+          "exerciseId": "missing-label",
+          "item": "Test Label handles_negative",
+          "messageIncludes": "缺少对应的 Test Label"
+        },
+        {
+          "exerciseId": "orphan-label",
+          "item": "Test Label subtracts_two_numbers",
+          "messageIncludes": "指向不存在的 #[test]"
+        }
+      ]
+    },
+    {
+      "gate": "G5",
+      "dir": "g5-empty-hint",
+      "failures": [
+        {
+          "exerciseId": "empty-hint",
+          "item": "Hint #1",
+          "messageIncludes": "Hint 不能为空"
+        }
+      ]
+    },
+    {
+      "gate": "G6",
+      "dir": "g6-starting-code-solved",
+      "failures": [
+        {
+          "exerciseId": "copied-solution",
+          "item": "Starting Code",
+          "messageIncludes": "Reference Solution 的正文"
+        },
+        {
+          "exerciseId": "renamed-copy",
+          "item": "Starting Code",
+          "messageIncludes": "Reference Solution 的正文"
+        },
+        {
+          "exerciseId": "starting-passes",
+          "item": "Starting Code",
+          "messageIncludes": "status=passed"
+        }
+      ]
+    },
+    {
+      "gate": "G7",
+      "dir": "g7-reference-quality",
+      "failures": [
+        {
+          "exerciseId": "bad-format",
+          "item": "cargo fmt --check",
+          "messageIncludes": "未通过"
+        },
+        {
+          "exerciseId": "clippy-warning",
+          "item": "cargo clippy -- -D warnings",
+          "messageIncludes": "未通过"
+        }
+      ]
+    }
+  ]
+}

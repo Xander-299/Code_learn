@@ -1,0 +1,4 @@
+chapters:
+  - id: basics
+    title: 基础
+    exercises: [sample-01, missing-01]

@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-**实现进行中。** 跨包工作区、TypeScript 配置、测试框架与 CI 已就位；题库由 `curriculum/zh/` 下的 `index.yaml` 与 Markdown 文件驱动，左栏按 **Chapter** 列出 **Exercise**，切换题目会载入该题的 **Goal**、**Starting Code** 与 **Hint**。执行器已经能在本机 `runc` 的 **Execution Sandbox** 里编译并运行代码，并按学员标识复用常驻 worker；后端有一个同步的 `POST /api/run` 端点，接的是真执行器——浏览器里点「运行」会把代码送进沙箱真编译，右栏显示真实 `rustc` 的 **Diagnostic**。两种判定模式都已接通：`judge: tests` 把题库的 **Hidden Test** 追加注入并只跑 `__hidden_tests` 模块，逐条结果按函数名配上 **Test Label**；`judge: compile` 不注入任何测试，`cargo build` 成功即 `passed`。右栏对 **Feedback** 的呈现已经完整：诊断源码位置可点击并跳到编辑器对应行高亮，失败测试逐条给出 **Test Label**、期望值与实际值，测试期间学员 `println!` 的可见输出与截断提示可见，平台出错和学员代码失败有不同措辞与视觉语气，超时专门提示死循环或死锁，全部通过有明确的「通过」状态；`judge: tests` 的编译诊断不会带出注入的 **Hidden Test** 源码或行号。每次 Run 的耗时与冷/热路径记在服务端日志的 `run` 记录里（`compileMs`、`runMs`、`durationMs`、`elapsedMs`、`worker`）。执行器热路径的三个实测数字（冷编译、同一 worker 内第二次编译、编译阶段峰值内存）见 [执行器热路径测量](docs/measurements/worker-reuse.md)——测的是本机 `runc`（`local` 档），不能代表 `hosted` 档。
+**实现进行中。** 跨包工作区、TypeScript 配置、测试框架与 CI 已就位；题库由 `curriculum/zh/` 下的 `index.yaml` 与 Markdown 文件驱动，左栏按 **Chapter** 列出 **Exercise**，切换题目会载入该题的 **Goal**、**Starting Code** 与 **Hint**。执行器已经能在本机 `runc` 的 **Execution Sandbox** 里编译并运行代码，并按学员标识复用常驻 worker；后端有一个同步的 `POST /api/run` 端点，接的是真执行器——浏览器里点「运行」会把代码送进沙箱真编译，右栏显示真实 `rustc` 的 **Diagnostic**。两种判定模式都已接通：`judge: tests` 把题库的 **Hidden Test** 追加注入并只跑 `__hidden_tests` 模块，逐条结果按函数名配上 **Test Label**；`judge: compile` 不注入任何测试，`cargo build` 成功即 `passed`。右栏对 **Feedback** 的呈现已经完整：诊断源码位置可点击并跳到编辑器对应行高亮，失败测试逐条给出 **Test Label**、期望值与实际值，测试期间学员 `println!` 的可见输出与截断提示可见，平台出错和学员代码失败有不同措辞与视觉语气，超时专门提示死循环或死锁，全部通过有明确的「通过」状态；`judge: tests` 的编译诊断不会带出注入的 **Hidden Test** 源码或行号。每次 Run 的耗时与冷/热路径记在服务端日志的 `run` 记录里（`compileMs`、`runMs`、`durationMs`、`elapsedMs`、`worker`）。执行器热路径的三个实测数字（冷编译、同一 worker 内第二次编译、编译阶段峰值内存）见 [执行器热路径测量](docs/measurements/worker-reuse.md)——测的是本机 `runc`（`local` 档），不能代表 `hosted` 档。题库门禁 `pnpm verify:curriculum` 也已接上：G1–G7 逐条检查索引、Reference Solution、判定声明、Test Label、Hint、Starting Code 与 lint/格式化；G2/G6/G7 在锁定镜像里运行，违规语料证明每条门禁都能变红。
 
 ## 核心循环
 
@@ -48,7 +48,7 @@ pnpm install
 pnpm dev      # 先构建执行器，再同时起 web（http://localhost:5173）与 server（http://127.0.0.1:3000）
 ```
 
-其余命令：`pnpm test`、`pnpm typecheck`、`pnpm lint`、`pnpm build`。工作区结构是 `apps/web`（前端）、`apps/server`（API）与 `packages/executor`（执行器的解析缝，见该包的 README）；题库在 `curriculum/zh/`。
+其余命令：`pnpm test`、`pnpm typecheck`、`pnpm lint`、`pnpm build`、`pnpm verify:curriculum`。工作区结构是 `apps/web`（前端）、`apps/server`（API）与 `packages/executor`（执行器的解析缝，见该包的 README）；题库在 `curriculum/zh/`。
 
 单独起 server 前先构建执行器：`pnpm --filter @code-learn/executor build`，再 `pnpm --filter @code-learn/server dev`（根 `pnpm dev` 已经代你做了这一步）。
 
@@ -61,6 +61,6 @@ pnpm dev      # 先构建执行器，再同时起 web（http://localhost:5173）
 
 ## 下一步
 
-里程碑 M1（执行器）已经打通：真执行器接进了 `/api/run`，冷编译、热编译与编译阶段峰值内存的实测数字见 [`docs/measurements/worker-reuse.md`](docs/measurements/worker-reuse.md)。题库骨架（05）、两种判定模式（06）与 **Feedback** 的完整呈现（07）也已经接上：`curriculum/zh/`、两个只读端点、左栏 **Chapter** 导航、`judge: tests` 的 **Hidden Test** 注入、`judge: compile` 的只编译判定，以及右栏对诊断、测试、学员输出与六种状态的呈现。接下来是草稿持久化、进度与通过后的 **Sample Solution**（08）。
+里程碑 M1（执行器）已经打通：真执行器接进了 `/api/run`，冷编译、热编译与编译阶段峰值内存的实测数字见 [`docs/measurements/worker-reuse.md`](docs/measurements/worker-reuse.md)。题库骨架（05）、两种判定模式（06）与 **Feedback** 的完整呈现（07）也已经接上：`curriculum/zh/`、两个只读端点、左栏 **Chapter** 导航、`judge: tests` 的 **Hidden Test** 注入、`judge: compile` 的只编译判定，以及右栏对诊断、测试、学员输出与六种状态的呈现。题库门禁（09）已接上：`pnpm verify:curriculum` 跑 G1–G7，CI 在违规时拒绝提交；草稿持久化、进度与通过后的 **Sample Solution**（08）仍待交付。
 
 完整里程碑见 [`docs/spec.md`](docs/spec.md) §9。

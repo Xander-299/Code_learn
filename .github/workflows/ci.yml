@@ -26,8 +26,15 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # tag 必须与 packages/executor 的 DEFAULT_IMAGE 一致；gates.test.ts 会核对。
+      - name: Build pinned executor image
+        run: docker build -t code-learn/executor:rust1.83.0-node26.15.0 infra/executor-image
+
       - name: Test
         run: pnpm test
 
       - name: Build
         run: pnpm build
+
+      - name: Verify curriculum gates
+        run: pnpm verify:curriculum

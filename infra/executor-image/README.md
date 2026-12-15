@@ -11,6 +11,7 @@
 | 基础镜像 | `rust:1.83-slim-bookworm` | ADR 0005：**Diagnostic** 的措辞与 lint 默认值只在某一个具体编译器上可信，题库按它验证过 |
 | 镜像内 `rustc` | `1.83.0` | 同上；tag 的 patch 号就是版本号 |
 | Node 运行时 | `26.15.0`（来自 `node:26.15.0-bookworm-slim`） | 规格「形态与边界」：worker 用 Node 写（ADR 0007）；与仓库 `engines` 的 `>=26` 一致 |
+| `rustfmt` / `clippy` | 跟随镜像内 `rustc 1.83.0` 的组件 | G7 在同一个锁定工具链里检查 Reference Solution 的格式化与 lint |
 | 用户 | `runner`，uid/gid `10001` | 规格「沙箱加固」：非 root |
 | 构建目录 | `/work`，属 `runner` | 跨 **Run** 复用的增量编译状态落在这里 |
 
@@ -43,8 +44,9 @@ sh docs/setup/smoke-rust.sh
 
 1. 改 `Dockerfile` 里的 `FROM` 与其后的 `COPY --from` 两行；
 2. 改 `docs/setup/smoke-rust.sh` 的 `EXPECT_RUSTC` / `EXPECT_NODE`；
-3. 用新 tag 构建并跑一遍自证，把新 digest 更新到本文件的表里；
-4. 重跑题库全量门禁，修好因此坏掉的**Exercise**（ADR 0005 的代价条款）。
+3. 同步改 `packages/executor/src/driver.ts` 的 `DEFAULT_IMAGE` 与 `.github/workflows/ci.yml` 的镜像 tag（`gates.test.ts` 会核对这两处）；
+4. 用新 tag 构建并跑一遍自证，把新 digest 更新到本文件的表里；
+5. 重跑题库全量门禁，修好因此坏掉的**Exercise**（ADR 0005 的代价条款）。
 
 ## 这个镜像里故意没有的东西
 

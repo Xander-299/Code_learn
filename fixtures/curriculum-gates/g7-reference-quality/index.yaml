@@ -1,0 +1,4 @@
+chapters:
+  - id: basics
+    title: 基础
+    exercises: [bad-format, clippy-warning]

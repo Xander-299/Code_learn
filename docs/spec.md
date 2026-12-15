@@ -166,7 +166,7 @@ fn count_words(text: &str) -> usize {
 
 ## 4. 门禁（CI）
 
-一条命令：`pnpm verify:curriculum`。六条断言，任何一条失败即红：
+一条命令：`pnpm verify:curriculum`。七条断言，任何一条失败即红：
 
 | # | 断言 |
 |---|---|
@@ -373,7 +373,7 @@ Content-Type: application/json
 | # | 内容 | 完成判据 |
 |---|---|---|
 | **M1** | 执行器：镜像 + gVisor + worker JSON-lines | 手工喂一段代码，返回一份完整 `Feedback`；记录**冷编译**与**热编译**的真实耗时 |
-| **M2** | 题库骨架：`index.yaml` + 3 道题 + `verify:curriculum` 六条门禁 | 门禁全绿，且**故意改坏一条**能让它变红（否则门禁是装饰） |
+| **M2** | 题库骨架：`index.yaml` + 3 道题 + `verify:curriculum` 七条门禁 | 门禁全绿，且**故意改坏一条**能让它变红（否则门禁是装饰） |
 | **M3** | API + 前端三栏 | 浏览器里完整跑通一道题：改、跑、看到诊断、看到测试失败、改对、看到 Sample Solution |
 | **M4** | 补到 30 道题 / 6 章 | 门禁全绿；每道题的种子代码都必须编译失败或测试失败 |
 | **M5** | 打磨：限流、超时、截断、`test_error` 分类、错误的边界情况 | 一个恶意提交（fork 炸弹、死循环、巨量输出）不会伤害服务 |

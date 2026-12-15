@@ -22,6 +22,10 @@ FROM rust:1.83-slim-bookworm
 # bookworm，拷一个自带的 node 可执行文件即可（不装 npm —— worker 只用标准库）。
 COPY --from=node:26.15.0-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 
+# G7 在同一个锁定工具链里跑 `cargo fmt --check` 与 `cargo clippy -- -D warnings`。
+# rust:1.83-slim 默认不带这两个组件；版本跟随 FROM 钉死的 1.83.0，不额外选择工具链。
+RUN rustup component add clippy rustfmt
+
 # 非 root 运行（规格「沙箱加固」）。uid/gid 固定成 10001，宿主的 --user 才有稳定的对照值。
 RUN groupadd --gid 10001 runner \
  && useradd --uid 10001 --gid 10001 --create-home --shell /bin/sh runner \

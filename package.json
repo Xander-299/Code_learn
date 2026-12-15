@@ -11,7 +11,8 @@
     "build": "pnpm --recursive build",
     "test": "pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "verify:curriculum": "pnpm --filter @code-learn/executor build && pnpm --filter @code-learn/server verify:curriculum"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

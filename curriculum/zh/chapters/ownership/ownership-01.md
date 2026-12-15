@@ -29,7 +29,7 @@ fn longest_word(text: &str) -> &str {
 ```rust
 #[test]
 fn returns_longest_word() {
-    assert_eq!(longest_word("hello rust world"), "world");
+    assert_eq!(longest_word("hello rust world"), "hello");
 }
 
 #[test]
@@ -64,13 +64,12 @@ fn main() {
 }
 
 fn longest_word(text: &str) -> &str {
-    text.split_whitespace()
-        .fold("", |longest, word| {
-            if word.len() > longest.len() {
-                word
-            } else {
-                longest
-            }
-        })
+    text.split_whitespace().fold("", |longest, word| {
+        if word.len() > longest.len() {
+            word
+        } else {
+            longest
+        }
+    })
 }
 ```

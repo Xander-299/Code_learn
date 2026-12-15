@@ -1,0 +1,4 @@
+chapters:
+  - id: basics
+    title: 基础
+    exercises: [compile-with-tests, compile-with-labels, tests-without-labels]
