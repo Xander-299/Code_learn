@@ -77,7 +77,7 @@
 | [.scratch/first-release/reviews/02a-toolchain-image.md](../.scratch/first-release/reviews/02a-toolchain-image.md) | 审查报告，唯一的交接物 |
 | [infra/executor-image/](../infra/executor-image/) | 镜像定义与 README |
 | [docs/setup/executor-prerequisites.md](setup/executor-prerequisites.md)、[smoke-rust.sh](setup/smoke-rust.sh) | 环境操作说明与可复跑的自证脚本 |
-| [fixtures/executor/](../fixtures/executor/) | 三份录制输出、对应输入与重录脚本 |
+| [fixtures/executor/](../fixtures/executor/) | 四份录制输出（另有三份派生事故形状）、对应输入与重录脚本 |
 
 一般流程是：先在 `.scratch/` 的工单里认领并记录验证，再在 `apps/`、`packages/`、`fixtures/`、`infra/` 或 `docs/` 落到对应文件，最后写审查报告并改状态。流程细则见 [ticket-kickoff.md](agents/ticket-kickoff.md) 与 [code-review-loop.md](agents/code-review-loop.md)。
 

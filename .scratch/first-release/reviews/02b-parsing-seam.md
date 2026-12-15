@@ -1,12 +1,12 @@
 # 02b-parsing-seam 审查报告（第 1 轮）
 
-Status: in-review
+Status: ready-for-human
 固定点: `75832eafd6ee614ed83c317df8854ffa27491e0e`（HEAD；本次交付**未提交**，是工作树）
 审查日期: 2026-12-15
 审查范围: 新增 `packages/executor/**`；新增夹具 `fixtures/executor/{tests-killed.cargo-test.txt,tests-corrupt.cargo-test.txt,compile-truncated.cargo-test-no-run.jsonl}` 与 `fixtures/executor/README.md` 的改动；`pnpm-workspace.yaml`、`eslint.config.js`、`pnpm-lock.yaml`、`docs/file-layout.md` 的一行、`README.md` 的一行；工单本身（验收清单与 `## Comments`）
 未纳入: `apps/**` 的既有代码、02a 的交付与其它工单、`.scratch/executor-contract/spec.md`（只读引用，不作为本张的交付物）
 
-结论: **不通过** —— 必修 2 项（均出自标准轴），判据 12 项（标准轴 6 + 规格轴 6）
+结论: 最终通过 —— 第 1 轮曾不通过（必修 2、判据 12）；经第 2–6 轮修复与复审，当前必修 0 项，全部判据均有处置，第 6 轮新发现 0 项
 
 > 两个轴分开跑（标准轴 / 规格轴），结论不合并、不重排。**必修**只有两种：违反本仓库写明了的规范，或规格要求缺失/做错；**判据**是「看起来不对但需要判断」，不阻塞交付，但每一条都要有处置。
 > 流程见 [`docs/agents/code-review-loop.md`](../../../docs/agents/code-review-loop.md)。
@@ -70,6 +70,8 @@ Status: in-review
 | 2 | 2026-12-15 | 0 | 4（J-09 退回 + N-01～N-03） | 通过 |
 | 3 | 2026-12-15 | 0 | 3（J-09 再退回 + N-04、N-05） | 通过 |
 | 4 | 2026-12-15 | — | 见文末「第 4 轮处置」（措辞级，改完未再送审） | 待下一轮 |
+| 5 | 2026-12-16 | 0 | 2（标准 J-01、规格 J-01，均人批已修） | 通过（第 4 轮处置复核成立） |
+| 6 | 2026-12-16 | 0 | 0 | 通过（第 5 轮两项已修复核成立） |
 
 ## 第 2 轮修复记录（实现者回填，2026-12-15）
 
@@ -233,3 +235,80 @@ pnpm --filter @code-learn/executor demo run ../../fixtures/executor/tests-failed
 **第 4 轮回归**：`pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 四条 `exit=0`；`pnpm test` 合计 **42 条通过**（executor 31 / server 2 / web 9）。
 
 > 这一轮只动措辞与一条断言，**没有再送审**：三条判据都是「说法与实现对齐」，改完不再有争议面。报告头的 `Status:` 留在 `in-review`——`ready-for-human` 按流程由审查者/人填。
+
+## 第 5 轮复审（2026-12-16）
+
+Status: in-review
+固定点: 75832eafd6ee614ed83c317df8854ffa27491e0e（工单 02b 开工时 HEAD；交付已提交在 a06815d，当前 HEAD 925ad75）
+审查日期: 2026-12-16
+审查者: 标准轴 reviewer-standards-02b5（workbuddy-own/glm-5.3-flash）；规格轴 reviewer-spec-02b5（workbuddy-own/hy4flash）
+审查范围: 02b 交付与第 4 轮处置直接相关的文件；按第 1 轮报告的范围排除 02c–02f、03–09 的其他改动。
+未纳入: 02c–02f 的协议缝、03–09 的后续交付（回归中暴露的问题按新发现记录，不当作 02b 的 hunk）。
+
+结论: 通过 —— 本轮必修 0 项；第 4 轮 J-09、N-04、N-05 均复核成立；两轴各新增判据 1 项，人 2026-12-16 批示均已修，待第 6 轮复核。
+
+### 标准轴（reviewer-standards-02b5）
+
+- **J-09（第 3 轮再次退回）→ 已关闭**：`parseCompile.ts:68-73` 注释、`packages/executor/README.md:81`、`parseCompile.test.ts:66` 用例名、工单偏离第 2 条四处统一为「是不是针对这段代码的诊断，不是有没有 span」；旧说法只在报告历史记录里。`parseCompile.test.ts:119-141` 的 `linking with cc failed`（`code: null`/`spans: []`）仍在。
+- **N-04 → 已关闭**：工单 `:11` 验收第 1 条改为真录样例四项齐全 + 无行列诊断不丢；`parseCompile.test.ts:80-86` 的编译侧 SIGKILL 用例已有 `expect(outcome.diagnostics).toEqual([])`；运行侧 SIGKILL 与 `buildFeedback` 的 `toEqual([])` 断言也在。
+- **N-05 → 已关闭**：`record.sh:69-70` 四份样例与退出码 `101 / 0 / 0 / 101`、`cli.ts:9` 四份样例、工单 `:122` / `:132` 均已改；剩余的「三份」指运行侧三条输入与三份派生夹具，计数正确。
+- **回归**：`pnpm lint` / `pnpm typecheck` / `pnpm build` exit 0；02b 解析缝三份测试文件 41/41；02b 之后同包 CI 侧测试 44/44；`apps/server` 123/123、`apps/web` 42/42；两条 `demo` 输出形状与工单一致。
+- **新发现：判据 1 项（必修 0）**：
+
+| ID | 轴 | 位置 | 问题 | 建议动作 | 状态 | 处置理由 |
+|---|---|---|---|---|---|---|
+| J-01 | 标准 | `packages/executor/src/driver.test.ts:644-660`（02c 协议缝，不是 02b hunk） | 回归中「编译阶段超过预算 → timeout」用例失败：`compileMs: 250` 掐断后 `diagnostics` 为 0，`:655` 的 `expect(diagnostics.length).toBeGreaterThan(0)` 不成立；亲测 `250 → 0`、`500 → 185`、`2000 → 编译约 1.8 s 完成并落 test_error`。用例的前提与预算数值不匹配，且依赖时序，慢机器可能 flake。 | 三选一：把预算提到实测能截到诊断的量级并写明下限；删掉 `:655` 的断言保留 timeout 核心；或换一份极早吐 error 的源码。倾向前两者结合。 | 已修 | 人 2026-12-16 批示已修：删掉依赖机器速度的 `diagnostics.length > 0` 断言，保留 `status=timeout` / `runMs=null` / `compileMs >= 250` 核心，并注释指向 `parseCompile.test.ts` 的 `readCompileDiagnosticsPrefix` 用例；同一用例连跑 3 次均通过，全量回归 281 条全绿。 |
+
+### 规格轴（reviewer-spec-02b5）
+
+- **J-09 → 成立**：四处判据统一；临时删除 `failure-note` 守卫后 `parseCompile.test.ts` 2 failed / 12 passed，恢复后 14/14。
+- **N-04 → 成立**：工单验收第 1/14 条与 `parseCompile.test.ts` 的 SIGKILL `diagnostics: []` 断言一致；临时移除 signalCode 早退后 SIGKILL 用例 1 failed / 13 passed，恢复后 14/14。
+- **N-05 → 成立**：`record.sh`、`cli.ts`、工单四处计数已改为四份；另见本轮 R5-J-01。
+- **回归**：解析缝 `parseCompile` / `parseLibtest` / `buildFeedback` 3 files / 41 tests passed；`demo compile` 与 `demo run` exit 0；`RUNTIME=runc sh fixtures/executor/record.sh` exit 0（101/0/0/101，派生三份，重录后夹具无 diff）；`pnpm lint` / `typecheck` / `build` exit 0；server 123 passed。全量 `pnpm test` 在两处副本均因 02c 的 `driver.test.ts:655` 失败（1 failed / 115 passed），该文件属 02c–02f 且 `a06815d..925ad75` 无改动，不阻塞 02b 三条处置复核。
+- **新发现：判据 1 项（必修 0）**：
+
+| ID | 轴 | 位置 | 问题 | 建议动作 | 状态 | 处置理由 |
+|---|---|---|---|---|---|---|
+| J-01 | 规格 | `docs/file-layout.md:80` | 仍写「`fixtures/executor/` … 三份录制输出、对应输入与重录脚本」，但 02b 已有四份真输出（`fixtures/executor/README.md:24-31` 四份表与 `record.sh` 四次 record）；N-05 未覆盖这个 02b 范围文件。 | 改为「四份录制输出（另有三份派生事故形状）」或等价措辞；验收 `git grep -n '三份录制输出' 925ad75 -- docs/file-layout.md` 零命中。 | 已修 | 人 2026-12-16 批示已修：`docs/file-layout.md:80` 改为「四份录制输出（另有三份派生事故形状）、对应输入与重录脚本」，旧计数零命中。 |
+
+**两轴结论**：第 5 轮必修 0 项；J-09、N-04、N-05 复核成立。新增两条判据经人 2026-12-16 批示均为「已修」，实现者只改了这两项：
+
+- **标准 J-01（已修）**：`packages/executor/src/driver.test.ts:653-658` 删除 `diagnostics.length > 0` 的时序依赖断言，保留 `status=timeout` / `runMs=null` / `compileMs >= 250` 的核心判据，注释说明已读前缀由 `parseCompile.test.ts` 的 `readCompileDiagnosticsPrefix` 用例覆盖。
+- **规格 J-01（已修）**：`docs/file-layout.md:80` 的「三份录制输出」改为「四份录制输出（另有三份派生事故形状）、对应输入与重录脚本」。
+
+**第 5 轮处置后回归（WSL 原生盘，先 `scripts/sync-to-wsl.sh`；runtime 只用 `runc`）**
+
+```sh
+pnpm --filter @code-learn/executor exec vitest run src/driver.test.ts -t '编译阶段超过预算'
+# 连续 3 次均 1 passed | 23 skipped，exit=0
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+# 全部 exit=0；executor 116 + server 123 + web 42 = 281 passed
+```
+
+两条判据的修复证据与回归待第 6 轮新子代理复核。
+
+## 第 6 轮复审（2026-12-16）
+
+Status: ready-for-human
+固定点: 75832eafd6ee614ed83c317df8854ffa27491e0e（工单 02b 开工时 HEAD；交付已提交在 a06815d，当前 HEAD 925ad75 + 本轮两处工作树修复）
+审查者: 标准轴 reviewer-standards-02b6（workbuddy-own/hy4flash）；规格轴 reviewer-spec-02b6（workbuddy-own/glm-5.3-flash）
+审查范围: 第 5 轮人批「已修」的两条判据（标准 J-01、规格 J-01）与回归面；不重做全量审查，不扩到 02c–02f/03–09 其他 hunk。
+未纳入: 02c–02f、03–09 的其他交付。
+
+结论: **通过 —— 必修 0 项，判据 0 项，新发现 0 项**。第 5 轮两条判据修复证据成立；交付判据满足，`Status` 改为 `ready-for-human`。
+
+### 标准轴（reviewer-standards-02b6）
+
+- **标准 J-01 复核成立，关闭**：`packages/executor/src/driver.test.ts:643-662` 相对 HEAD 只删除 `expect(feedback.diagnostics.length).toBeGreaterThan(0)` 并加注释；保留 `status=timeout`、`runMs=null`、`compileMs >= 250`、`elapsed < 15s`。注释指向 `parseCompile.test.ts:154-177` 的三条 `readCompileDiagnosticsPrefix` 用例（完整行取诊断、半行停、未换行半行丢弃）。定点用例连跑 3 次均 `1 passed / 23 skipped`、exit=0；前缀用例 `3 passed / 11 skipped`、exit=0。
+- **规格 J-01 复核成立，关闭**：`docs/file-layout.md:80` 现为「四份录制输出（另有三份派生事故形状）、对应输入与重录脚本」；`三份录制输出` 零命中；`fixtures/executor/README.md:24-31` 四份真输出、`:39-53` 三份派生与目录实际 7 份夹具 + README + record.sh 一致。`RUNTIME=runc sh fixtures/executor/record.sh` exit=0，重录后 7 份夹具 `cmp` 全 SAME；两条 demo 输出形状不变。
+- **回归**：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部 exit=0；executor 11 files / 116 tests、server 8 files / 123 tests、web 4 files / 42 tests，共 281 passed；无失败/异常跳过。
+- **新发现：0 项（必修 0，判据 0）**。
+
+### 规格轴（reviewer-spec-02b6）
+
+- **规格 J-01 复核成立，关闭**：`docs/file-layout.md:80` 的四份真输出 + 三份派生事故形状与目录实况一致；全 docs 与 WSL 副本 grep 旧计数零命中。
+- **标准 J-01 复核成立，关闭**：`driver.test.ts:653-659` 保留 timeout / runMs / compileMs 核心，删除时序依赖断言并注释说明 `readCompileDiagnosticsPrefix` 的确定性覆盖在 `parseCompile.test.ts:154-177`；全文件 grep `diagnostics.length` 零命中。
+- **回归**：定点用例连跑 3 次均 `1 passed / 23 skipped`；`pnpm lint` / `typecheck` / `build` exit 0；`pnpm test` exit 0，281 passed；此前 `driver.test.ts:655` 导致的全量红已消除。
+- **新发现：0 项（必修 0，判据 0）**。
+
+**最终结论**：两轴均通过，必修 0 项，判据全部有处置且第 5 轮两项已修复核成立，无新增发现。交付判据满足，工单 02b `Status` 改为 `ready-for-human`。

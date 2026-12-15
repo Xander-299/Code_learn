@@ -652,7 +652,9 @@ seam('协议缝：真容器 + 真编译器', () => {
 
       expect(feedback.status).toBe('timeout')
       expect(feedback.runMs).toBeNull()
-      expect(feedback.diagnostics.length).toBeGreaterThan(0)
+      // 被掐断时 rustc 是否已经吐出诊断取决于它的启动速度；保留已读前缀由
+      // parseCompile.test.ts 的 readCompileDiagnosticsPrefix 用例固定。这里只断言
+      // 预算到点就按 timeout 收场，不把“截到诊断”变成对机器速度的依赖。
       if (feedback.compileMs < 250) throw new Error(`compileMs 小于预算就收场了：${feedback.compileMs}`)
       expect(elapsed).toBeLessThan(15_000)
     },

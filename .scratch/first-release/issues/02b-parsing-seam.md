@@ -6,7 +6,7 @@
 
 **Blocked by:** 02a
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] 编译失败的样例 → `compile_error`，**Diagnostic** 带级别、错误码、行列与编译器原文 —— 真录样例里那条诊断四项都齐：`level: error` / `code: E0308` / 两个 span（主 `6:5–6:16`、次 `5:16–5:19`）/ `rendered` 含 `error[E0308]: mismatched types` 与 ` --> src/main.rs:6:5`，`diagnostics` 长度断言为 1。**无行列的诊断不丢**（链接失败那类，见偏离清单第 8 条）：单独一条用例用 `linking with cc failed`（`code: null`、`spans: []`）断言它仍然进 `diagnostics`
 - [x] 全绿样例 → `passed`，逐条测试带名字与通过状态 —— `src/parseLibtest.test.ts` 断言两条 `__hidden_tests::*` 的名字与 `status: 'passed'`；`demo run` 打出的 Feedback 里 `tests` 也是这两条
@@ -131,3 +131,25 @@ exit=0
 2. **`cargo test` 的 stdout 与「学员程序的标准输出」是两个东西。** §5.2 里 `stdout` 指的是后者；测试模式下前者是 libtest 的机器文本，原样塞给 07 的面板会渲染出一整段 harness 输出。谁去剥这层、剥到哪一步，是 02d 与 07 的交界，本张只保证不丢数据。
 3. **`fixtures/executor/README.md` 里「四份样例」那张表没有加列。** 派生夹具单列一节，因为它们的来源是「事故形状」而不是「工具链形状」——混进同一张表会让人以为重录时也该一起重录。
 4. **包内有两处重复**（审查报告 J-03，判据项，接受）：`excerpt` / `failed` 在两个解析器里逐字相同，`readFixture` / `capture` 在三个测试文件里各抄一份。只有两个调用点、各十来行，抽公共模块等于为一个还没出现的第三处提前抽象；02c 加驱动层时若真出现第三处再抽。
+
+### 2026-12-16 第 5–6 轮复审与收尾（实现者记录）
+
+补齐第 4 轮后未送审的闭环：派独立只读子代理 `reviewer-standards-02b5`（`workbuddy-own/glm-5.3-flash`）与 `reviewer-spec-02b5`（`workbuddy-own/hy4flash`）复审第 4 轮处置与回归面。两轴均确认 **J-09、N-04、N-05 复核成立**，必修 0 项；新发现两条判据，经人 2026-12-16 批示均为「已修」：
+
+- **标准 J-01（已修）**：回归暴露 02c 协议缝的 `packages/executor/src/driver.test.ts` 编译超时用例依赖机器在 250 ms 内是否已吐出 Diagnostic；删掉时序依赖的 `diagnostics.length > 0` 断言，保留 `status=timeout`、`runMs=null`、`compileMs >= 250`、`elapsed < 15s`，注释指向 `parseCompile.test.ts` 的 `readCompileDiagnosticsPrefix` 确定性用例。
+- **规格 J-01（已修）**：`docs/file-layout.md:80` 的 `fixtures/executor` 计数从「三份录制输出」改为「四份录制输出（另有三份派生事故形状）、对应输入与重录脚本」。
+
+随后派新的独立只读子代理 `reviewer-standards-02b6`（`workbuddy-own/hy4flash`）与 `reviewer-spec-02b6`（`workbuddy-own/glm-5.3-flash`）做第 6 轮复核：两条修复证据均成立，**两轴均新发现 0 项、必修 0、判据 0**。审查报告：`.scratch/first-release/reviews/02b-parsing-seam.md`（第 5–6 轮）。
+
+**最终回归（WSL 原生盘，先 `scripts/sync-to-wsl.sh`；runtime 只用 `runc`）**
+
+```sh
+pnpm --filter @code-learn/executor exec vitest run src/driver.test.ts -t '编译阶段超过预算'
+# 连续 3 次均 1 passed | 23 skipped，exit=0
+RUNTIME=runc sh fixtures/executor/record.sh
+# exit=0；重录后 7 份夹具 cmp 全 SAME
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+# 全部 exit=0；executor 116 + server 123 + web 42 = 281 passed
+```
+
+至此两轴必修 0 项、全部判据有处置且已修复核成立，交付判据满足，`Status` 改为 `ready-for-human`。
