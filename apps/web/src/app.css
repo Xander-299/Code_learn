@@ -7,6 +7,7 @@
 
 .run-bar {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   padding: var(--space-3) var(--space-4);
   background: var(--color-panel);
@@ -21,6 +22,21 @@
   border-radius: 4px;
   font-size: 14px;
   cursor: pointer;
+}
+
+.run-bar__restore {
+  padding: 6px 12px;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.run-bar__restore:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .run-bar__run:disabled {
@@ -75,9 +91,15 @@
   list-style: none;
 }
 
+.chapter-nav__exercise-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .chapter-nav__exercise {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 4px 8px;
   color: var(--color-text);
   text-align: left;
@@ -86,6 +108,20 @@
   border-radius: 4px;
   font: inherit;
   cursor: pointer;
+}
+
+.chapter-nav__status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chapter-nav__status--passed {
+  color: #247246;
+}
+
+.chapter-nav__status--attempted {
+  color: var(--color-text-muted);
 }
 
 .chapter-nav__exercise[aria-current='true'] {
@@ -246,7 +282,8 @@
 
 .feedback__diagnostics h3,
 .feedback__output h3,
-.feedback__tests h3 {
+.feedback__tests h3,
+.feedback__sample h3 {
   margin: var(--space-4) 0 var(--space-3);
   font-size: 14px;
   color: var(--color-text-muted);
@@ -377,4 +414,30 @@
   padding-top: 8px;
   color: #a33a2b;
   border-top: 1px dashed #e6c7c0;
+}
+
+.feedback__sample {
+  margin-bottom: var(--space-4);
+  padding: 10px 12px;
+  background: #f4f9f5;
+  border: 1px solid #cfe5d6;
+  border-radius: 4px;
+}
+
+.feedback__sample h3 {
+  margin-top: 0;
+}
+
+.feedback__sample-note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.feedback__sample-code {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: 13px;
+  white-space: pre-wrap;
 }

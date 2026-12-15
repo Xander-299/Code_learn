@@ -344,8 +344,9 @@ Content-Type: application/json
 **React + Vite + CodeMirror 6**。三栏同屏：左（**目标** + 可折叠**Hint** + 章节导航）、中（编辑器）、右（**Feedback**）。
 
 - **草稿**：每个 Exercise 一份，键 `draft:<exerciseId>`，存 localStorage。切换题目再切回来，代码还在。
-- **进度**：键 `progress:<learnerId>`，值是 `{ exerciseId: 'passed' | 'attempted' }`。它只是**上次结果的缓存**，不是权威状态——权威状态是「重跑一次」。UI 不因它做任何门禁。
+- **进度**：键 `progress:<learnerId>`，值是 `{ exerciseId: 'passed' | 'attempted' }`。Learner 代码的 `compile_error` / `test_failed` / `timeout` 记 `attempted`，平台错误 `test_error` 与 `quota` 不改进度；`passed` 是完成态，不被之后的失败降级。它只是**上次结果的缓存**，不是权威状态——权威状态是「重跑一次」。UI 不因它做任何门禁。
 - **编辑器**：单文件、500 行以内、Rust 语法高亮。不引入语言服务。
+- **Sample Solution**：只在 `status: passed` 且响应带 `sampleSolution` 时在右栏展示，始终标注「这只是其中一种写法」；未通过的响应不带该字段，面板也不展示。
 - **Feedback 渲染**：默认显示每条 diagnostic 的 `rendered` 原文，源码位置可点击跳编辑器并高亮；测试区按 Test Label 逐条列出，失败项展示期望值与实际值（来自 `left:` / `right:`）以及 panic 正文（不展示 harness 的 thread/注入模块外壳）；学员的 `stdout` 可见，只在非空时渲染「标准输出」区块，任一截断标记为真时提示这次 Run 的输出超过上限、反馈内容可能不完整（不声称学员打印了多少）；`eprintln!` 被 libtest 合并进 `Feedback.stdout`，`Feedback.stderr` 仍为空串，只有非空时才显示「标准错误」区块；六种状态各有明确标题与说明，平台错误与学员代码失败使用不同措辞与视觉语气，`timeout` 说明编译或运行超过时间上限并指出死循环或死锁的可能，`passed` 即使没有测试项也显示「通过」。
 
 ---

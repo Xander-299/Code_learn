@@ -258,6 +258,14 @@ function parseExerciseFile(filePath: string, idFromFilename: string): ExerciseDo
   }
 
   const hintsSection = sections.get('hints')
+  const solutionSection = sections.get('solution')
+  if (solutionSection === undefined) {
+    throw new CurriculumLoadError(`Exercise 缺少 --solution-- 小节：${filePath}`)
+  }
+  const solution = extractFencedBlock(solutionSection, filePath, 'solution')
+  if (solution.trim() === '') {
+    throw new CurriculumLoadError(`Exercise 的 --solution-- 不能为空：${filePath}`)
+  }
 
   return {
     id,
@@ -269,7 +277,7 @@ function parseExerciseFile(filePath: string, idFromFilename: string): ExerciseDo
     hints: hintsSection === undefined ? [] : parseHints(hintsSection, filePath),
     tests,
     labels,
-    solution: sections.get('solution') ?? null,
+    solution,
   }
 }
 

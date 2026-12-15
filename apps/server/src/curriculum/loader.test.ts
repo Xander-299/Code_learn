@@ -119,7 +119,34 @@ describe('loadCurriculum', () => {
     expect(document?.tests).toContain('secret_test')
     expect(document?.tests).not.toContain('```')
     expect(document?.labels).toEqual({ secret_test: '秘密标签' })
-    expect(document?.solution).toContain('fn main() {}')
+    expect(document?.solution).toBe('fn main() {}\n')
+    expect(document?.solution).not.toContain('```')
+  })
+
+  it('--solution-- 的 fenced block 为空时明确报错', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        solution: '```rust\n```',
+      }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(/--solution-- 不能为空/)
+  })
+
+  it('缺少 --solution-- 小节时明确报错', () => {
+    const root = createTempRoot({
+      'index.yaml': indexFile([
+        { id: 'basics', title: '变量与类型', exercises: ['basics-01'] },
+      ]),
+      'chapters/basics/basics-01.md': exerciseFile('basics-01', '示例题', {
+        solution: null,
+      }),
+    })
+
+    expect(() => loadCurriculum(root)).toThrow(/缺少 --solution-- 小节/)
   })
 
   it('索引指向不存在的文件时明确报错', () => {

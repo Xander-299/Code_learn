@@ -58,6 +58,42 @@ describe('FeedbackPanel', () => {
     expect(screen.queryByRole('heading', { name: 'Hidden Test' })).toBeNull()
   })
 
+  it('全部通过且响应附带 sampleSolution 时展示 Sample Solution，并标注这只是其中一种写法', () => {
+    const sampleSolution = 'fn main() {\n    println!("one possible solution");\n}\n'
+    render(
+      <FeedbackPanel
+        feedback={{ ...feedbackWith('passed'), sampleSolution }}
+      />,
+    )
+
+    const panel = screen.getByRole('region', { name: 'Feedback' })
+    expect(panel.textContent).toContain('Sample Solution')
+    expect(panel.textContent).toContain('这只是其中一种写法')
+    expect(panel.textContent).toContain('one possible solution')
+  })
+
+  it.each<RunStatus>([
+    'compile_error',
+    'test_failed',
+    'test_error',
+    'timeout',
+    'quota',
+  ])('未通过状态 %s 即使响应误带 sampleSolution 也永不展示', (status) => {
+    render(
+      <FeedbackPanel
+        feedback={{
+          ...feedbackWith(status),
+          sampleSolution: 'LEAKED_SAMPLE_SOLUTION',
+        }}
+      />,
+    )
+
+    const panel = screen.getByRole('region', { name: 'Feedback' })
+    expect(panel.textContent).not.toContain('Sample Solution')
+    expect(panel.textContent).not.toContain('LEAKED_SAMPLE_SOLUTION')
+    expect(panel.textContent).not.toContain('这只是其中一种写法')
+  })
+
   it('平台出错与学员代码失败在措辞和视觉语气上明确区分', () => {
     const { container, rerender } = render(
       <FeedbackPanel feedback={feedbackWith('compile_error')} />,

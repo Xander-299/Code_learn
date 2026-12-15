@@ -61,5 +61,6 @@ export interface Feedback {
   truncated: Truncation
   durationMs: number
   toolchain: string
+  /** **Sample Solution**：只在 `passed` 的响应里出现，其它五种状态永不附带。 */
   sampleSolution?: string
 }

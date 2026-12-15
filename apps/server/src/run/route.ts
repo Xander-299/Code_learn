@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { FastifyInstance } from 'fastify'
 
-import type { Curriculum } from '../curriculum/types.js'
+import type { Curriculum, ExerciseDocument } from '../curriculum/types.js'
 import type { Feedback } from './contract.js'
 import type { RunExecutor } from './executor.js'
 
@@ -32,7 +32,8 @@ type ParsedBody =
  * 注册同步的 Run 端点（`docs/spec.md` §5.1 / §5.2）。
  *
  * 只做协议层的事：校验请求与 `exerciseId` 是否在题库里、生成本次 `runId`、
- * 把执行交给 `executor`。限流属于 10。
+ * 把执行交给 `executor`，并在 HTTP 边界按状态附上或剥离 **Sample Solution**。
+ * 限流属于 10。
  */
 export function registerRunRoute(
   app: FastifyInstance,
@@ -61,32 +62,56 @@ export function registerRunRoute(
         return reply.code(parsed.statusCode).send({ error: parsed.error })
       }
 
-      if (!curriculum.exercises.has(parsed.value.exerciseId)) {
+      const exercise = curriculum.exercises.get(parsed.value.exerciseId)
+      if (exercise === undefined) {
         return reply.code(404).send({ error: 'exercise_not_found' })
       }
 
       const runId = randomUUID()
 
       try {
-        return await executor.execute({ runId, ...parsed.value })
+        const feedback = await executor.execute({ runId, ...parsed.value })
+        return completeFeedback(feedback, exercise)
       } catch (error) {
         // 平台自己出了问题也要返回完整 **Feedback**：状态是 `test_error`，绝不是 `test_failed`。
         app.log.error({ err: error, runId }, '执行器调用失败')
-        const failure: Feedback = {
-          runId,
-          status: 'test_error',
-          diagnostics: [],
-          stdout: '',
-          stderr: '',
-          tests: [],
-          truncated: { stdout: false, stderr: false },
-          durationMs: 0,
-          toolchain: '',
-        }
-        return failure
+        return platformFailure(runId)
       }
     },
   )
+}
+
+/**
+ * 把题库里的 **Reference Solution** 在全部通过的那次响应里以 **Sample Solution** 的身份附上
+ * （`docs/spec.md` §5.2）。其它五种状态即使执行器误带了字段，也在 HTTP 边界剥掉。
+ * 题库加载时已经要求每题有非空 `--solution--`，所以这里不再做缺解答的降级改写。
+ */
+function completeFeedback(
+  feedback: Feedback,
+  exercise: ExerciseDocument,
+): Feedback {
+  if (feedback.status !== 'passed') {
+    if (feedback.sampleSolution === undefined) return feedback
+    const sanitized: Feedback = { ...feedback }
+    delete sanitized.sampleSolution
+    return sanitized
+  }
+
+  return { ...feedback, sampleSolution: exercise.solution }
+}
+
+function platformFailure(runId: string): Feedback {
+  return {
+    runId,
+    status: 'test_error',
+    diagnostics: [],
+    stdout: '',
+    stderr: '',
+    tests: [],
+    truncated: { stdout: false, stderr: false },
+    durationMs: 0,
+    toolchain: '',
+  }
 }
 
 /** 校验请求体并落实 64 KiB 上限。不认识的字段忽略，纪律与规格示例保持一致。 */

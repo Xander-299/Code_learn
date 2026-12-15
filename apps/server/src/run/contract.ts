@@ -3,7 +3,8 @@
  *
  * 这不是执行器契约（`packages/executor/src/feedback.ts`）那一层：执行器报分段耗时
  * `compileMs` / `runMs`，只有五种状态（配额不归它管）；这里合成总耗时 `durationMs`，
- * 状态多一个 `quota`，测试结果带 **Test Label**，全部通过时还可能有 `sampleSolution`。
+ * 状态多一个 `quota`，测试结果带 **Test Label**；`passed` 的 HTTP 响应必带 `sampleSolution`，
+ * 执行器层不附带，由 HTTP 边界从题库补上。
  */
 
 /** 响应里的状态取值。岗位分工见 `docs/spec.md` §5.2 的表。 */
@@ -64,8 +65,9 @@ export interface Feedback {
   durationMs: number
   toolchain: string
   /**
-   * 只在 `passed` 且题库能附上解答时出现（**Sample Solution**，`docs/spec.md` §5.2）。
-   * 03 还没有题库与解答，所以字段在契约里有位置、响应里暂时缺席；08 才填它。
+   * **Sample Solution**：只在 `passed` 的响应里出现，其它五种状态永不带这个字段
+   * （`docs/spec.md` §5.2、`docs/specs/0001-first-release.md`「Feedback 契约」）。
+   * 它随全部通过的那次 Run 由 HTTP 边界从题库附上，不设单独端点。
    */
   sampleSolution?: string
 }

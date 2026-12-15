@@ -42,6 +42,7 @@ describe('POST /api/run', () => {
         'diagnostics',
         'durationMs',
         'runId',
+        'sampleSolution',
         'status',
         'stderr',
         'stdout',
@@ -61,7 +62,7 @@ describe('POST /api/run', () => {
   })
 
   it.each(RUN_STATUSES)(
-    '假执行器指定 %s 时，响应的 status 原样返回',
+    '假执行器指定 %s 时，响应的 status 原样返回，sampleSolution 只在 passed 出现',
     async (status) => {
       const response = await appWith(status).inject({
         method: 'POST',
@@ -70,7 +71,39 @@ describe('POST /api/run', () => {
       })
 
       expect(response.statusCode).toBe(200)
-      expect((response.json() as Feedback).status).toBe(status)
+      const body = response.json() as Feedback
+      expect(body.status).toBe(status)
+      if (status === 'passed') {
+        expect(body.sampleSolution).toContain('text.split_whitespace().count()')
+        expect(body.sampleSolution).not.toContain('```')
+      } else {
+        expect(Object.hasOwn(body, 'sampleSolution')).toBe(false)
+      }
+    },
+  )
+
+  it.each(RUN_STATUSES.filter((status) => status !== 'passed'))(
+    '%s 即使执行器误带 sampleSolution，HTTP 响应也剥掉它',
+    async (status) => {
+      const executor: RunExecutor = {
+        execute: async (input) => ({
+          ...(await createFakeExecutor(status).execute(input)),
+          sampleSolution: '不该泄露的 Sample Solution',
+        }),
+      }
+      app = buildApp({ runExecutor: executor })
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/run',
+        payload: validBody,
+      })
+
+      expect(response.statusCode).toBe(200)
+      const body = response.json() as Feedback
+      expect(body.status).toBe(status)
+      expect(Object.hasOwn(body, 'sampleSolution')).toBe(false)
+      expect(response.body).not.toContain('不该泄露的 Sample Solution')
     },
   )
 

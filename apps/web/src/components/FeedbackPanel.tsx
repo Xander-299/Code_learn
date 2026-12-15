@@ -121,6 +121,18 @@ function FeedbackView({
         </div>
       </div>
 
+      {feedback.status === 'passed' &&
+      feedback.sampleSolution !== undefined &&
+      feedback.sampleSolution !== '' ? (
+        <section className="feedback__sample" aria-label="Sample Solution">
+          <h3>Sample Solution</h3>
+          <p className="feedback__sample-note">这只是其中一种写法。</p>
+          <pre className="feedback__sample-code">
+            <code>{feedback.sampleSolution}</code>
+          </pre>
+        </section>
+      ) : null}
+
       {feedback.truncated.stdout || feedback.truncated.stderr ? (
         <p className="feedback__truncated" role="note">
           这次 Run 的输出超过上限，已被截断；反馈内容可能不完整。

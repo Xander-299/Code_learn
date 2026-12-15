@@ -247,6 +247,7 @@ seam('真执行器接缝：HTTP → 真 worker → 真编译器', () => {
       const body = response.json() as Feedback
       expect(body.runId).toMatch(/^[0-9a-f-]{36}$/)
       expect(body.status).toBe('compile_error')
+      expect(Object.hasOwn(body, 'sampleSolution')).toBe(false)
       expect(body.tests).toEqual([])
       expect(body.toolchain).toMatch(/^rustc 1\.83\.0/)
       expect(body.durationMs).toBeGreaterThan(0)
@@ -347,6 +348,8 @@ fn always_ok() {
       expect(first.statusCode).toBe(200)
       const firstBody = first.json() as Feedback
       expect(firstBody.status).toBe('passed')
+      expect(firstBody.sampleSolution).toContain('text.split_whitespace().count()')
+      expect(firstBody.sampleSolution).not.toContain('```')
       expect(
         byName(firstBody.tests).map((test) => ({
           name: test.name,
@@ -860,6 +863,7 @@ fn learner_own_failing_test() {
       const passedBody = passed.json() as Feedback
       expect(passed.statusCode).toBe(200)
       expect(passedBody.status).toBe('passed')
+      expect(passedBody.sampleSolution).toBe('fn main() {}\n')
       expect(passedBody.tests).toEqual([])
       expect(records[0]?.runMs).toBeNull()
 

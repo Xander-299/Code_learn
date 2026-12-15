@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view'
 import {
   act,
   cleanup,
@@ -24,6 +25,24 @@ afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
 })
+
+function editorDoc(container: HTMLElement): string {
+  const dom = container.querySelector<HTMLElement>('.cm-editor')
+  if (dom === null) throw new Error('编辑器尚未挂载')
+  const view = EditorView.findFromDOM(dom)
+  if (view === null) throw new Error('找不到 CodeMirror 的 EditorView')
+  return view.state.doc.toString()
+}
+
+function replaceEditorDoc(container: HTMLElement, next: string) {
+  const dom = container.querySelector<HTMLElement>('.cm-editor')
+  if (dom === null) throw new Error('编辑器尚未挂载')
+  const view = EditorView.findFromDOM(dom)
+  if (view === null) throw new Error('找不到 CodeMirror 的 EditorView')
+  act(() => {
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } })
+  })
+}
 
 const curriculum: Curriculum = {
   chapters: [
@@ -460,5 +479,246 @@ describe('题库驱动的三栏界面', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('题库加载失败')
+  })
+
+  it('每个 Exercise 一份草稿：切走再切回来还在，刷新页面后也还在', async () => {
+    stubApi()
+    const first = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toContain('TODO: basics-01')
+    })
+    replaceEditorDoc(first.container, 'fn main() {\n    // 草稿 basics-01\n}\n')
+    expect(localStorage.getItem('draft:basics-01')).toBe('fn main() {\n    // 草稿 basics-01\n}\n')
+
+    let nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toContain('TODO: basics-02')
+    })
+    replaceEditorDoc(first.container, 'fn main() {\n    // 草稿 basics-02\n}\n')
+    expect(localStorage.getItem('draft:basics-02')).toBe('fn main() {\n    // 草稿 basics-02\n}\n')
+
+    nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '数单词' }))
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toContain('草稿 basics-01')
+    })
+
+    first.unmount()
+    stubApi()
+    const second = render(<App />)
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(second.container)).toContain('草稿 basics-01')
+    })
+
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Chapter' })).getByRole('button', {
+        name: '温度转换',
+      }),
+    )
+    await screen.findByRole('heading', { name: '温度转换' })
+    await waitFor(() => {
+      expect(editorDoc(second.container)).toContain('草稿 basics-02')
+    })
+  })
+
+  it('首次打开没有草稿的 Exercise 也会把 Starting Code 存为草稿，不编辑切走再回来与刷新后仍在', async () => {
+    stubApi()
+    const first = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    const firstStartingCode = exercises['basics-01']?.startingCode
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toBe(firstStartingCode)
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe(firstStartingCode)
+
+    let nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    const secondStartingCode = exercises['basics-02']?.startingCode
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toBe(secondStartingCode)
+    })
+    expect(localStorage.getItem('draft:basics-02')).toBe(secondStartingCode)
+
+    nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '数单词' }))
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(first.container)).toBe(firstStartingCode)
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe(firstStartingCode)
+
+    first.unmount()
+    stubApi()
+    const second = render(<App />)
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(second.container)).toBe(firstStartingCode)
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe(firstStartingCode)
+  })
+
+  it('空字符串草稿不被 Starting Code 覆盖，切走再回来仍是空', async () => {
+    localStorage.setItem('draft:basics-01', '')
+    stubApi()
+    const { container } = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toBe('')
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe('')
+
+    let nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toContain('TODO: basics-02')
+    })
+
+    nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '数单词' }))
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toBe('')
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe('')
+  })
+
+  it('一键恢复 Starting Code：编辑器和草稿一起恢复，切走再回来仍是起始代码', async () => {
+    stubApi()
+    const { container } = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toContain('TODO: basics-01')
+    })
+    replaceEditorDoc(container, 'fn main() {\n    // 会被恢复掉\n}\n')
+    expect(localStorage.getItem('draft:basics-01')).toContain('会被恢复掉')
+
+    const restore = screen.getByRole('button', { name: '恢复 Starting Code' })
+    expect(restore.getAttribute('disabled')).toBeNull()
+    fireEvent.click(restore)
+
+    const startingCode = exercises['basics-01']?.startingCode
+    await waitFor(() => {
+      expect(editorDoc(container)).toBe(startingCode)
+    })
+    expect(localStorage.getItem('draft:basics-01')).toBe(startingCode)
+
+    let nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toContain('TODO: basics-02')
+    })
+
+    nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '数单词' }))
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(editorDoc(container)).toBe(startingCode)
+    })
+  })
+
+  it('未通过时永不出现 Sample Solution，失败多次也不标为已完成', async () => {
+    const leakedFailed: Feedback = {
+      ...testFailedFeedback,
+      sampleSolution: 'LEAKED_SAMPLE_SOLUTION',
+    }
+    stubApi({ feedback: leakedFailed })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      fireEvent.click(screen.getByRole('button', { name: '运行' }))
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: '运行' }).getAttribute('disabled'),
+        ).toBeNull()
+      })
+
+      const panel = screen.getByRole('region', { name: 'Feedback' })
+      expect(panel.textContent).toContain('测试未通过')
+      expect(panel.textContent).not.toContain('Sample Solution')
+      expect(panel.textContent).not.toContain('LEAKED_SAMPLE_SOLUTION')
+
+      const nav = screen.getByRole('navigation', { name: 'Chapter' })
+      expect(within(nav).queryByText('已完成')).toBeNull()
+      expect(within(nav).getByText('已尝试')).toBeTruthy()
+      for (const name of ['数单词', '温度转换', '最长单词']) {
+        expect(within(nav).getByRole('button', { name }).getAttribute('disabled')).toBeNull()
+      }
+    }
+  })
+
+  it('通过后当前 Chapter 显示已完成、展示标注过的 Sample Solution，刷新后进度还在', async () => {
+    const sampleSolution = 'fn main() {\n    // SAMPLE_SOLUTION_MARKER\n}\n'
+    const passedFeedback: Feedback = {
+      ...testFailedFeedback,
+      status: 'passed',
+      diagnostics: [],
+      stdout: '',
+      tests: [
+        {
+          name: 'counts_three_words',
+          label: '三个单词按空白切开，应返回 3',
+          status: 'passed',
+        },
+      ],
+      sampleSolution,
+    }
+    stubApi({ feedback: passedFeedback })
+    const first = render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+    const panel = screen.getByRole('region', { name: 'Feedback' })
+    await waitFor(() => {
+      expect(panel.textContent).toContain('Sample Solution')
+    })
+    expect(panel.textContent).toContain('这只是其中一种写法')
+    expect(panel.textContent).toContain('SAMPLE_SOLUTION_MARKER')
+
+    const nav = screen.getByRole('navigation', { name: 'Chapter' })
+    expect(within(nav).getByText('已完成')).toBeTruthy()
+    for (const name of ['温度转换', '最长单词']) {
+      expect(within(nav).getByRole('button', { name }).getAttribute('disabled')).toBeNull()
+    }
+    const learnerId = localStorage.getItem('learnerId')
+    expect(learnerId).not.toBeNull()
+    expect(JSON.parse(localStorage.getItem(`progress:${learnerId}`) ?? 'null')).toEqual({
+      'basics-01': 'passed',
+    })
+
+    // 进度只是显示缓存，不锁定其他 Exercise；切题后旧题的 Sample Solution 不会跟过去。
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    expect(screen.getByRole('region', { name: 'Feedback' }).textContent).not.toContain(
+      'Sample Solution',
+    )
+
+    first.unmount()
+    stubApi()
+    render(<App />)
+    await screen.findByRole('heading', { name: '数单词' })
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('navigation', { name: 'Chapter' })).getByText('已完成'),
+      ).toBeTruthy()
+    })
+    expect(
+      screen
+        .getByRole('navigation', { name: 'Chapter' })
+        .querySelector('[aria-current="true"]')
+        ?.textContent,
+    ).toBe('数单词')
   })
 })

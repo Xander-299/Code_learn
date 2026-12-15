@@ -30,10 +30,12 @@ export interface ExerciseDocument extends ExerciseMeta {
    *
    * `tests` 是去掉 Markdown fence 之后的 Rust 源码（`judge: compile` 时为 null）；
    * `labels` 是 YAML 映射解析出的「测试函数名 → **Test Label**」（`judge: compile` 时为 null）。
+   * `solution` 是去掉 Markdown fence 之后的 **Reference Solution**（加载时要求必填非空）；
+   * 只在 08 的 `passed` 响应里以 **Sample Solution** 的身份出现。
    */
   tests: string | null
   labels: Record<string, string> | null
-  solution: string | null
+  solution: string
 }
 
 export interface Curriculum {
