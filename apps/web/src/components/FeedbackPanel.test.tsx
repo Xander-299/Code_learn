@@ -117,6 +117,8 @@ describe('FeedbackPanel', () => {
     const panel = screen.getByRole('region', { name: 'Feedback' })
     expect(panel.textContent).toContain('超时')
     expect(panel.textContent).toContain('编译或运行')
+    expect(panel.textContent).toContain('排队')
+    expect(panel.textContent).toContain('平台繁忙')
     expect(panel.textContent).toContain('死循环')
     expect(panel.textContent).toContain('死锁')
     expect(panel.textContent).not.toContain('测试未通过')

@@ -3,11 +3,15 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 
 import type { Curriculum, ExerciseDocument } from '../curriculum/types.js'
-import type { Feedback } from './contract.js'
+import { RunAdmission } from './admission.js'
+import { emptyFeedback, type Feedback } from './contract.js'
 import type { RunExecutor } from './executor.js'
 
 /** 代码长度上限：64 KiB，按字节而不是字符算（`docs/spec.md` §5.1）。 */
 export const MAX_CODE_BYTES = 64 * 1024
+
+/** 匿名标识长度上限。前端给的是 UUID；这个上限只防把不可信输入原样写进日志和缓存键。 */
+export const MAX_LEARNER_ID_LENGTH = 128
 
 /**
  * `/api/run` 的请求体上限。
@@ -33,12 +37,13 @@ type ParsedBody =
  *
  * 只做协议层的事：校验请求与 `exerciseId` 是否在题库里、生成本次 `runId`、
  * 把执行交给 `executor`，并在 HTTP 边界按状态附上或剥离 **Sample Solution**。
- * 限流属于 10。
+ * 限流、排队与请求级超时由 `admission` 管（10）。
  */
 export function registerRunRoute(
   app: FastifyInstance,
   executor: RunExecutor,
   curriculum: Curriculum,
+  admission: RunAdmission = new RunAdmission(),
 ): void {
   app.post(
     '/api/run',
@@ -69,8 +74,22 @@ export function registerRunRoute(
 
       const runId = randomUUID()
 
+      const rate = admission.consumeRateLimit(parsed.value.learnerId)
+      if (!rate.allowed) {
+        // 浏览器会在 `Retry-After` 之后自动重试；HTTP 仍返回一份完整、可区分状态的 Feedback。
+        const retryAfterSeconds = Math.max(1, Math.ceil(rate.retryAfterMs / 1000))
+        return reply
+          .header('Retry-After', String(retryAfterSeconds))
+          .send(emptyFeedback(runId, 'quota'))
+      }
+
       try {
-        const feedback = await executor.execute({ runId, ...parsed.value })
+        const feedback = await admission.execute({
+          runId,
+          learnerId: parsed.value.learnerId,
+          execute: () => executor.execute({ runId, ...parsed.value }),
+          cancel: () => executor.cancel?.(runId),
+        })
         return completeFeedback(feedback, exercise)
       } catch (error) {
         // 平台自己出了问题也要返回完整 **Feedback**：状态是 `test_error`，绝不是 `test_failed`。
@@ -101,17 +120,7 @@ function completeFeedback(
 }
 
 function platformFailure(runId: string): Feedback {
-  return {
-    runId,
-    status: 'test_error',
-    diagnostics: [],
-    stdout: '',
-    stderr: '',
-    tests: [],
-    truncated: { stdout: false, stderr: false },
-    durationMs: 0,
-    toolchain: '',
-  }
+  return emptyFeedback(runId, 'test_error')
 }
 
 /** 校验请求体并落实 64 KiB 上限。不认识的字段忽略，纪律与规格示例保持一致。 */
@@ -125,7 +134,11 @@ export function parseRunBody(body: unknown): ParsedBody {
   if (typeof exerciseId !== 'string' || exerciseId.trim() === '') {
     return { ok: false, statusCode: 400, error: 'invalid_request' }
   }
-  if (typeof learnerId !== 'string' || learnerId.trim() === '') {
+  if (
+    typeof learnerId !== 'string' ||
+    learnerId.trim() === '' ||
+    learnerId.length > MAX_LEARNER_ID_LENGTH
+  ) {
     return { ok: false, statusCode: 400, error: 'invalid_request' }
   }
   if (typeof code !== 'string') {

@@ -11,6 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../App'
+import { jsonResponse } from '../api/testSupport'
 import type { Curriculum } from '../curriculum/types'
 import type { Exercise } from '../exercise/types'
 import type { Feedback } from '../feedback/types'
@@ -119,22 +120,16 @@ const testFailedFeedback: Feedback = {
   toolchain: 'rustc 1.83.0',
 }
 
-function jsonResponse(body: unknown) {
-  return {
-    ok: true,
-    status: 200,
-    json: async () => body,
-  }
-}
-
 function stubApi(
   options: {
     feedback?: Feedback
     failCurriculum?: boolean
     run?: () => Promise<Feedback>
+    runResponses?: Array<{ feedback: Feedback; retryAfter?: string }>
     exerciseResponses?: Record<string, Promise<Exercise>>
   } = {},
 ) {
+  let runResponseIndex = 0
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -166,6 +161,12 @@ function stubApi(
     if (url === '/api/run' && init?.method === 'POST') {
       if (options.run !== undefined) {
         return jsonResponse(await options.run())
+      }
+      if (options.runResponses !== undefined) {
+        const next = options.runResponses[runResponseIndex]
+        runResponseIndex += 1
+        if (next === undefined) throw new Error('桩接口没有更多 /api/run 响应')
+        return jsonResponse(next.feedback, next.retryAfter)
       }
       return jsonResponse(options.feedback ?? testFailedFeedback)
     }
@@ -291,6 +292,129 @@ describe('题库驱动的三栏界面', () => {
     expect(payload.code).toBe(exercises['basics-01']?.startingCode)
     expect(payload.learnerId.length).toBeGreaterThan(0)
     expect(localStorage.getItem('learnerId')).toBe(payload.learnerId)
+  })
+
+  it('quota 触发时显示「排队中」并自动重试；按钮保持禁用，拿到 Feedback 后提示消失且没有丢点击', async () => {
+    const quotaFeedback: Feedback = {
+      ...testFailedFeedback,
+      runId: 'quota-run',
+      status: 'quota',
+      diagnostics: [],
+      stdout: '',
+      tests: [],
+      durationMs: 0,
+    }
+    const passedFeedback: Feedback = {
+      ...testFailedFeedback,
+      runId: 'after-queue',
+      status: 'passed',
+      diagnostics: [],
+      stdout: '',
+      tests: [
+        {
+          name: 'counts_three_words',
+          label: '三个单词按空白切开，应返回 3',
+          status: 'passed',
+        },
+      ],
+    }
+    const fetchMock = stubApi({
+      runResponses: [
+        { feedback: quotaFeedback, retryAfter: '0.25' },
+        { feedback: passedFeedback },
+      ],
+    })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+
+    const panel = screen.getByRole('region', { name: 'Feedback' })
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('排队中')
+    })
+    expect(screen.getByRole('status').textContent).toContain('这一分钟的运行次数已达上限')
+    expect(screen.getByRole('status').textContent).toContain('请稍等')
+    expect(panel.textContent).not.toContain('稍后再试')
+    expect(screen.getByRole('button', { name: '运行' }).getAttribute('disabled')).not.toBeNull()
+
+    await waitFor(() => {
+      expect(panel.textContent).toContain('通过')
+    })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('button', { name: '运行' }).getAttribute('disabled')).toBeNull()
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/run')).toHaveLength(2)
+    expect(panel.textContent).not.toContain('稍后再试')
+    expect(panel.textContent).not.toContain('运行环境出错')
+  })
+
+  it('quota 持续到重试预算耗尽时结束等待：提示消失、按钮恢复并展示「稍后再试」', async () => {
+    const quotaFeedback: Feedback = {
+      ...testFailedFeedback,
+      runId: 'quota-run',
+      status: 'quota',
+      diagnostics: [],
+      stdout: '',
+      tests: [],
+      durationMs: 0,
+    }
+    const fetchMock = stubApi({
+      runResponses: Array.from({ length: 7 }, (_, index) => ({
+        feedback: { ...quotaFeedback, runId: `quota-${index}` },
+        retryAfter: '0.02',
+      })),
+    })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+
+    const panel = screen.getByRole('region', { name: 'Feedback' })
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('排队中')
+    })
+    await waitFor(() => {
+      expect(panel.textContent).toContain('稍后再试')
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '运行' }).getAttribute('disabled')).toBeNull()
+    })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(panel.textContent).toContain('请求过于频繁')
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/run')).toHaveLength(7)
+  })
+
+  it('排队等待中切题后不再重试旧点击，提示与按钮只服务新题', async () => {
+    const quotaFeedback: Feedback = {
+      ...testFailedFeedback,
+      runId: 'old-quota',
+      status: 'quota',
+      diagnostics: [],
+      stdout: '',
+      tests: [],
+      durationMs: 0,
+    }
+    const fetchMock = stubApi({
+      runResponses: [
+        { feedback: quotaFeedback, retryAfter: '0.15' },
+        { feedback: testFailedFeedback },
+      ],
+    })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: '数单词' })
+    fireEvent.click(screen.getByRole('button', { name: '运行' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('排队中'))
+
+    const nav = screen.getByRole('navigation', { name: 'Chapter' })
+    fireEvent.click(within(nav).getByRole('button', { name: '温度转换' }))
+    await screen.findByRole('heading', { name: '温度转换' })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/run')).toHaveLength(1)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('button', { name: '运行' }).getAttribute('disabled')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Feedback' }).textContent).not.toContain('稍后再试')
   })
 
   it('点 Diagnostic 的源码位置会跳到编辑器对应行并高亮', async () => {

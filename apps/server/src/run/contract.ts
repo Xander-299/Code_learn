@@ -71,3 +71,22 @@ export interface Feedback {
    */
   sampleSolution?: string
 }
+
+/** 平台侧产生、没有 Diagnostic／测试／输出内容的 **Feedback**（`test_error`、`timeout`、`quota`）。 */
+export function emptyFeedback(
+  runId: string,
+  status: Extract<RunStatus, 'test_error' | 'timeout' | 'quota'>,
+  options: { durationMs?: number; toolchain?: string } = {},
+): Feedback {
+  return {
+    runId,
+    status,
+    diagnostics: [],
+    stdout: '',
+    stderr: '',
+    tests: [],
+    truncated: { stdout: false, stderr: false },
+    durationMs: Math.max(0, Math.round(options.durationMs ?? 0)),
+    toolchain: options.toolchain ?? '',
+  }
+}

@@ -11,6 +11,8 @@ import type {
 type FeedbackPanelProps = {
   feedback?: Feedback | null
   error?: string | null
+  /** 服务端限流、浏览器自动重试时的预计等待秒数；不是一次失败的 Feedback。 */
+  queuedWaitSeconds?: number | null
   /** 点击 Diagnostic 里的源码位置时，把目标行交给编辑器。 */
   onDiagnosticLocation?: (location: DiagnosticLocation) => void
 }
@@ -53,7 +55,7 @@ const STATUS_PRESENTATION: Record<RunStatus, StatusPresentation> = {
   timeout: {
     title: '超时',
     description:
-      '这次 Run 的编译或运行超过了时间上限。可能是代码里有死循环或死锁；请检查循环条件和锁的等待。',
+      '这次 Run 的排队、编译或运行超过了时间上限。平台繁忙时可能排队较久；也可能是代码里有死循环或死锁，请检查循环条件和锁的等待，或稍后重试。',
     tone: 'timeout',
     mark: '⏱',
   },
@@ -72,11 +74,18 @@ const STATUS_PRESENTATION: Record<RunStatus, StatusPresentation> = {
 export function FeedbackPanel({
   feedback = null,
   error = null,
+  queuedWaitSeconds = null,
   onDiagnosticLocation,
 }: FeedbackPanelProps) {
   return (
     <section className="panel feedback-panel" role="region" aria-label="Feedback">
       <h2 className="feedback-panel__heading">Feedback</h2>
+      {queuedWaitSeconds !== null ? (
+        <p className="feedback-panel__queued" role="status">
+          排队中：这一分钟的运行次数已达上限。这次运行不会丢失，大约 {queuedWaitSeconds}{' '}
+          秒后会自动重试，请稍等。
+        </p>
+      ) : null}
       {error !== null ? (
         <p className="feedback-panel__error" role="alert">
           {error}

@@ -134,6 +134,21 @@ export class WorkerPool {
     await Promise.all([...this.closing])
   }
 
+  /**
+   * 回收这个 Run 所属 Learner 的会话（服务端 30 秒 deadline 到点时用）。
+   *
+   * 直接把条目从池里摘掉，下一次同一 Learner 的 Run 会起新 worker；旧的 `session.run`
+   * 因会话关闭而结束。卡在容器会话里的请求因此不会把后续 Run 永久堵在同一个 worker 后面。
+   */
+  cancelRun(runId: string): void {
+    const learner = learnerKeyOf(runId)
+    const entry = this.entries.get(learner)
+    if (entry === undefined) return
+    this.entries.delete(learner)
+    this.clearIdleTimer(entry)
+    this.retire(entry)
+  }
+
   private entryFor(learner: string): { entry: PoolEntry; created: boolean } {
     const existing = this.entries.get(learner)
     if (existing !== undefined) return { entry: existing, created: false }

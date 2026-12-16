@@ -214,6 +214,15 @@
   color: #a33a2b;
 }
 
+.feedback-panel__queued {
+  margin: 0 0 var(--space-3);
+  padding: 8px var(--space-3);
+  color: #5a4a14;
+  background: #fff9df;
+  border: 1px solid #e4c96d;
+  border-radius: 4px;
+}
+
 .feedback__status-card {
   display: flex;
   gap: 10px;

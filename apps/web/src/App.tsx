@@ -23,6 +23,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
+  const [queuedWaitSeconds, setQueuedWaitSeconds] = useState<number | null>(null)
   const [learnerId] = useState(() => getLearnerId())
   const [progress, setProgress] = useState<Progress>(() => loadProgress(learnerId))
   // 每次切换 Exercise 都加一；在途 Run 的结果回来时用它判断是否已经过期。
@@ -76,6 +77,7 @@ export function App() {
   function selectExercise(exerciseId: string) {
     selectionTokenRef.current += 1
     setRunning(false)
+    setQueuedWaitSeconds(null)
     setDiagnosticTarget(null)
     setSelectedExerciseId(exerciseId)
   }
@@ -101,10 +103,18 @@ export function App() {
     const exerciseId = exercise.id
     const selectionToken = selectionTokenRef.current
     setRunning(true)
+    setQueuedWaitSeconds(null)
     setDiagnosticTarget(null)
     setError(null)
     try {
-      const next = await runExercise(exerciseId, code)
+      const next = await runExercise(exerciseId, code, {
+        onQueued: (retryAfterMs) => {
+          if (selectionTokenRef.current !== selectionToken) return false
+          setQueuedWaitSeconds(Math.max(1, Math.ceil(retryAfterMs / 1000)))
+          return true
+        },
+        shouldContinue: () => selectionTokenRef.current === selectionToken,
+      })
       // 进度属于那次 Run 对应的 Exercise；即使已经切题也如实记下，旧的 Feedback 则不落到新题。
       setProgress(recordRunProgress(learnerId, exerciseId, next.status))
       if (selectionTokenRef.current !== selectionToken) return
@@ -116,6 +126,7 @@ export function App() {
     } finally {
       if (selectionTokenRef.current === selectionToken) {
         setRunning(false)
+        setQueuedWaitSeconds(null)
       }
     }
   }
@@ -165,6 +176,7 @@ export function App() {
         <FeedbackPanel
           feedback={feedback}
           error={error}
+          queuedWaitSeconds={queuedWaitSeconds}
           onDiagnosticLocation={setDiagnosticTarget}
         />
       </main>

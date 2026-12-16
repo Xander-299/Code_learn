@@ -4,7 +4,7 @@ import { buildApp } from '../app.js'
 import { RUN_STATUSES, type Feedback, type RunStatus } from './contract.js'
 import type { RunExecutor, RunInput } from './executor.js'
 import { createFakeExecutor } from './fakeExecutor.js'
-import { MAX_CODE_BYTES } from './route.js'
+import { MAX_CODE_BYTES, MAX_LEARNER_ID_LENGTH } from './route.js'
 
 const validBody = {
   exerciseId: 'basics-01',
@@ -307,6 +307,273 @@ describe('POST /api/run', () => {
     expect(body.runId).toMatch(/^[0-9a-f-]{36}$/)
     expect(body.tests).toEqual([])
     expect(body.diagnostics).toEqual([])
+  })
+
+  it('同一个匿名标识一分钟内前 10 次运行正常执行，第 11 次返回独立的 quota Feedback 与重试等待', async () => {
+    let now = 1_000
+    const execute = vi.fn<RunExecutor['execute']>()
+    const spy: RunExecutor = {
+      execute: async (input) => {
+        execute(input)
+        return createFakeExecutor('passed').execute(input)
+      },
+    }
+    app = buildApp({
+      runExecutor: spy,
+      admission: { now: () => now, maxRunsPerWindow: 10, rateWindowMs: 60_000 },
+    })
+
+    for (let index = 0; index < 10; index += 1) {
+      const response = await app.inject({ method: 'POST', url: '/api/run', payload: validBody })
+      expect(response.statusCode).toBe(200)
+      expect((response.json() as Feedback).status).toBe('passed')
+    }
+    expect(execute).toHaveBeenCalledTimes(10)
+
+    now += 5_000
+    const limited = await app.inject({ method: 'POST', url: '/api/run', payload: validBody })
+    expect(limited.statusCode).toBe(200)
+    expect(limited.headers['retry-after']).toBe('55')
+    const body = limited.json() as Feedback
+    expect(body.status).toBe('quota')
+    expect(body.status).not.toBe('test_error')
+    expect(body.status).not.toBe('test_failed')
+    expect(Object.keys(body).sort()).toEqual(
+      [
+        'diagnostics',
+        'durationMs',
+        'runId',
+        'status',
+        'stderr',
+        'stdout',
+        'tests',
+        'toolchain',
+        'truncated',
+      ].sort(),
+    )
+    expect(Object.hasOwn(body, 'sampleSolution')).toBe(false)
+    expect(execute).toHaveBeenCalledTimes(10)
+
+    // 同一时间再多两次被拒尝试：Retry-After 不递增，执行器仍不被调用，也不延长窗口。
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const again = await app.inject({ method: 'POST', url: '/api/run', payload: validBody })
+      expect(again.statusCode).toBe(200)
+      expect((again.json() as Feedback).status).toBe('quota')
+      expect(again.headers['retry-after']).toBe('55')
+    }
+    expect(execute).toHaveBeenCalledTimes(10)
+
+    // 被限流的是这个匿名标识，不是全局；它也不会因为重试而延长窗口。
+    const other = await app.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'another-learner' },
+    })
+    expect((other.json() as Feedback).status).toBe('passed')
+    expect(execute).toHaveBeenCalledTimes(11)
+
+    now += 55_000
+    const recovered = await app.inject({ method: 'POST', url: '/api/run', payload: validBody })
+    expect((recovered.json() as Feedback).status).toBe('passed')
+    expect(execute).toHaveBeenCalledTimes(12)
+  })
+
+  it('learnerId 最长 128 个字符；第 129 个字符起按 invalid_request 拒绝，不调用执行器', async () => {
+    const execute = vi.fn<RunExecutor['execute']>()
+    const spy: RunExecutor = {
+      execute: async (input) => {
+        execute(input)
+        return createFakeExecutor('passed').execute(input)
+      },
+    }
+    app = buildApp({ runExecutor: spy })
+
+    const atLimit = await app.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'a'.repeat(MAX_LEARNER_ID_LENGTH) },
+    })
+    expect(atLimit.statusCode).toBe(200)
+    expect(execute).toHaveBeenCalledTimes(1)
+
+    const overLimit = await app.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'a'.repeat(MAX_LEARNER_ID_LENGTH + 1) },
+    })
+    expect(overLimit.statusCode).toBe(400)
+    expect(overLimit.json()).toEqual({ error: 'invalid_request' })
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('执行器永不回话时在时限内返回完整 timeout Feedback，取消该 Run，并释放槽位给另一个 Learner', async () => {
+    const cancel = vi.fn<(runId: string) => void>()
+    const executor: RunExecutor = {
+      execute: (input) => {
+        if (input.learnerId === 'stuck-learner') return new Promise<Feedback>(() => {})
+        return createFakeExecutor('passed').execute(input)
+      },
+      cancel,
+    }
+    app = buildApp({ runExecutor: executor, admission: { deadlineMs: 40 } })
+
+    const startedAt = Date.now()
+    const stuck = await app.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'stuck-learner' },
+    })
+    const elapsed = Date.now() - startedAt
+
+    expect(stuck.statusCode).toBe(200)
+    expect(elapsed).toBeLessThan(1_000)
+    const body = stuck.json() as Feedback
+    expect(body.status).toBe('timeout')
+    expect(body.diagnostics).toEqual([])
+    expect(body.stdout).toBe('')
+    expect(body.stderr).toBe('')
+    expect(body.tests).toEqual([])
+    expect(body.truncated).toEqual({ stdout: false, stderr: false })
+    expect(typeof body.durationMs).toBe('number')
+    expect(typeof body.toolchain).toBe('string')
+    expect(Object.hasOwn(body, 'sampleSolution')).toBe(false)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledWith(body.runId)
+
+    const next = await app.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'healthy-learner' },
+    })
+    expect((next.json() as Feedback).status).toBe('passed')
+  })
+
+  it('并发槽位被占满时超额 Learner 进入有界队列；同一 deadline 到点返回 timeout 且从未启动执行器', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      vi.setSystemTime(1_000_000)
+      const started: string[] = []
+      const cancel = vi.fn<(runId: string) => void>()
+      const executor: RunExecutor = {
+        execute: (input) => {
+          started.push(input.learnerId)
+          return new Promise<Feedback>(() => {})
+        },
+        cancel,
+      }
+      const target = buildApp({
+        runExecutor: executor,
+        admission: { maxConcurrent: 1, maxConcurrentPerLearner: 1, deadlineMs: 100 },
+      })
+      app = target
+
+      let busySettled = false
+      let waitingSettled = false
+      const busy = target.inject({
+        method: 'POST',
+        url: '/api/run',
+        payload: { ...validBody, learnerId: 'busy-learner' },
+      })
+      const waiting = target.inject({
+        method: 'POST',
+        url: '/api/run',
+        payload: { ...validBody, learnerId: 'waiting-learner' },
+      })
+      void busy.then(() => {
+        busySettled = true
+      })
+      void waiting.then(() => {
+        waitingSettled = true
+      })
+
+      await vi.advanceTimersByTimeAsync(0)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(started).toEqual(['busy-learner'])
+      expect(cancel).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(99)
+      expect(busySettled).toBe(false)
+      expect(waitingSettled).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      const [busyResponse, waitingResponse] = await Promise.all([busy, waiting])
+      expect(busySettled).toBe(true)
+      expect(waitingSettled).toBe(true)
+      expect((busyResponse.json() as Feedback).status).toBe('timeout')
+      const waitingBody = waitingResponse.json() as Feedback
+      expect(waitingBody.status).toBe('timeout')
+      expect(waitingBody).toMatchObject({
+        diagnostics: [],
+        stdout: '',
+        stderr: '',
+        tests: [],
+        truncated: { stdout: false, stderr: false },
+      })
+      expect(started).toEqual(['busy-learner'])
+      expect(cancel).toHaveBeenCalledTimes(1)
+      expect(cancel).toHaveBeenCalledWith((busyResponse.json() as Feedback).runId)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('一个 Learner 同时积压多次运行时只占一个槽位，另一个 Learner 在积压未清空时仍拿到 Feedback', async () => {
+    const started: string[] = []
+    const releases = new Map<string, Array<() => void>>()
+    const executor: RunExecutor = {
+      execute: (input) =>
+        new Promise<Feedback>((resolve) => {
+          started.push(input.learnerId)
+          const list = releases.get(input.learnerId) ?? []
+          list.push(() => {
+            void createFakeExecutor('passed')
+              .execute(input)
+              .then(resolve)
+          })
+          releases.set(input.learnerId, list)
+        }),
+    }
+    const target = buildApp({
+      runExecutor: executor,
+      admission: { maxConcurrent: 2, maxConcurrentPerLearner: 1, deadlineMs: 5_000 },
+    })
+    app = target
+
+    const stress = Array.from({ length: 4 }, () =>
+      target.inject({
+        method: 'POST',
+        url: '/api/run',
+        payload: { ...validBody, learnerId: 'stress-learner' },
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(started.filter((id) => id === 'stress-learner')).toHaveLength(1),
+    )
+
+    const calm = target.inject({
+      method: 'POST',
+      url: '/api/run',
+      payload: { ...validBody, learnerId: 'calm-learner' },
+    })
+    await vi.waitFor(() => expect(started).toContain('calm-learner'))
+    expect(started.filter((id) => id === 'stress-learner')).toHaveLength(1)
+
+    releases.get('calm-learner')?.shift()?.()
+    const calmResponse = await calm
+    expect(calmResponse.statusCode).toBe(200)
+    expect((calmResponse.json() as Feedback).status).toBe('passed')
+    expect(started.filter((id) => id === 'stress-learner')).toHaveLength(1)
+
+    for (let count = 2; count <= 4; count += 1) {
+      releases.get('stress-learner')?.shift()?.()
+      await vi.waitFor(() =>
+        expect(started.filter((id) => id === 'stress-learner')).toHaveLength(count),
+      )
+    }
+    releases.get('stress-learner')?.shift()?.()
+
+    const responses = await Promise.all(stress)
+    expect(responses.every((response) => (response.json() as Feedback).status === 'passed')).toBe(true)
   })
 
   it('exerciseId 不在题库时返回 404，且不调用执行器', async () => {

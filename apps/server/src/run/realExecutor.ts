@@ -8,7 +8,7 @@ import type {
 } from '@code-learn/executor'
 
 import type { Curriculum, ExerciseDocument } from '../curriculum/types.js'
-import type { Feedback, RunStatus, TestResult } from './contract.js'
+import { emptyFeedback, type Feedback, type RunStatus, type TestResult } from './contract.js'
 import type { RunExecutor, RunInput } from './executor.js'
 import { learnerDiagnostics } from './learnerDiagnostics.js'
 
@@ -39,6 +39,8 @@ export interface RunRecord {
  */
 export interface WorkerPoolLike {
   runWithInfo(request: SandboxRunRequest): Promise<WorkerPoolRunInfo>
+  /** 取消这个带学员前缀的 runId 所属的会话；真实 WorkerPool 会回收该学员的 worker。 */
+  cancelRun?(runId: string): void
   close(): Promise<void>
 }
 
@@ -57,6 +59,7 @@ export interface RealExecutorOptions {
 }
 
 export interface RealRunExecutor extends RunExecutor {
+  cancel(runId: string): void
   close(): Promise<void>
 }
 
@@ -73,6 +76,8 @@ export interface RealRunExecutor extends RunExecutor {
 export function createRealExecutor(options: RealExecutorOptions): RealRunExecutor {
   const pool = options.pool ?? new WorkerPool(options.poolOptions)
   const curriculum = options.curriculum
+  const running = new Map<string, string>()
+  const cancelled = new Set<string>()
 
   return {
     async execute(input: RunInput): Promise<Feedback> {
@@ -87,15 +92,28 @@ export function createRealExecutor(options: RealExecutorOptions): RealRunExecuto
       }
 
       const startedAt = Date.now()
-      const { feedback, coldStart } = await pool.runWithInfo({
-        runId: poolRunId(input.learnerId, input.runId),
-        source: input.code,
-        tests: hidden,
-      })
+      const requestRunId = poolRunId(input.learnerId, input.runId)
+      running.set(input.runId, requestRunId)
+      let poolResult: WorkerPoolRunInfo
+      try {
+        poolResult = await pool.runWithInfo({
+          runId: requestRunId,
+          source: input.code,
+          tests: hidden,
+        })
+      } finally {
+        if (running.get(input.runId) === requestRunId) running.delete(input.runId)
+      }
+      const { feedback, coldStart } = poolResult
       const elapsedMs = Date.now() - startedAt
+      const wasCancelled = cancelled.delete(input.runId)
       const mapped = toFeedback(input.runId, feedback, exercise, input.code)
-      const result =
-        typeof mapped === 'string'
+      const result = wasCancelled
+        ? emptyFeedback(input.runId, 'timeout', {
+            durationMs: elapsedMs,
+            toolchain: feedback.toolchain,
+          })
+        : typeof mapped === 'string'
           ? platformFailure(input.runId, mapped, feedback.toolchain)
           : mapped
 
@@ -123,6 +141,14 @@ export function createRealExecutor(options: RealExecutorOptions): RealRunExecuto
       return result
     },
 
+    cancel(runId: string): void {
+      const requestRunId = running.get(runId)
+      if (requestRunId === undefined) return
+      running.delete(runId)
+      cancelled.add(runId)
+      pool.cancelRun?.(requestRunId)
+    },
+
     close(): Promise<void> {
       return pool.close()
     },
@@ -145,17 +171,7 @@ function hiddenTestsFor(exercise: ExerciseDocument): HiddenTests | null | string
 /** 平台/题库自己的问题：落 `test_error`，不冒充学员的 `compile_error` 或 `test_failed`。 */
 function platformFailure(runId: string, reason: string, toolchain = ''): Feedback {
   process.stderr.write(`[server] Run ${runId} 落 test_error：${reason}\n`)
-  return {
-    runId,
-    status: 'test_error',
-    diagnostics: [],
-    stdout: '',
-    stderr: '',
-    tests: [],
-    truncated: { stdout: false, stderr: false },
-    durationMs: 0,
-    toolchain,
-  }
+  return emptyFeedback(runId, 'test_error', { toolchain })
 }
 
 /**

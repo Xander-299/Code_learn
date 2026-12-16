@@ -519,6 +519,40 @@ describe('真执行器接缝', () => {
     await expect(executor.execute(INPUT)).resolves.toMatchObject({ status: 'passed' })
   })
 
+  it('cancel 只一次把取消发给带学员前缀的会话；被取消的 Run 回来时落 timeout，不冒充 test_error', async () => {
+    const cancelled: string[] = []
+    const records: RunRecord[] = []
+    let resolvePool: ((info: WorkerPoolRunInfo) => void) | undefined
+    const pool: WorkerPoolLike = {
+      runWithInfo: () =>
+        new Promise<WorkerPoolRunInfo>((resolve) => {
+          resolvePool = resolve
+        }),
+      cancelRun: (runId) => {
+        cancelled.push(runId)
+        resolvePool?.({
+          feedback: executorFeedback({ status: 'test_error' }),
+          coldStart: false,
+        })
+      },
+      close: async () => {},
+    }
+    const executor = realExecutor({ pool, recordRun: (record) => records.push(record) })
+
+    const pending = executor.execute(INPUT)
+    executor.cancel(INPUT.runId)
+    executor.cancel(INPUT.runId)
+
+    expect(cancelled).toEqual([`${INPUT.learnerId}:${INPUT.runId}`])
+    await expect(pending).resolves.toMatchObject({
+      status: 'timeout',
+      diagnostics: [],
+      tests: [],
+    })
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ status: 'timeout', runId: INPUT.runId })
+  })
+
   it('worker 起不来时（平台失败）落 test_error，不冒充学员代码失败', async () => {
     const executor = realExecutor({
       poolOptions: { docker: 'code-learn-no-such-docker', log: () => {} },

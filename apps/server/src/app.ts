@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { loadCurriculum } from './curriculum/loader.js'
 import { registerCurriculumRoutes } from './curriculum/routes.js'
 import type { Curriculum } from './curriculum/types.js'
+import { RunAdmission, type RunAdmissionOptions } from './run/admission.js'
 import type { RunExecutor } from './run/executor.js'
 import { createRealExecutor, type RealExecutorOptions } from './run/realExecutor.js'
 import { registerRunRoute } from './run/route.js'
@@ -17,6 +18,8 @@ export type AppOptions = {
   curriculum?: Curriculum
   /** 题库根目录；默认是仓库里的 `curriculum/zh`。 */
   curriculumRoot?: string
+  /** 限流窗口、请求时限与全局/单 Learner 并发上限；默认见 `run/admission.ts`。 */
+  admission?: RunAdmissionOptions
 }
 
 /**
@@ -44,7 +47,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   app.get('/api/health', async () => ({ status: 'ok' }))
   registerCurriculumRoutes(app, curriculum)
-  registerRunRoute(app, executor, curriculum)
+  registerRunRoute(app, executor, curriculum, new RunAdmission(options.admission))
 
   if (executor.close !== undefined) {
     app.addHook('onClose', async () => {

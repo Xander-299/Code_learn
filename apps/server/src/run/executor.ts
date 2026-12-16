@@ -16,6 +16,11 @@ export interface RunInput {
  */
 export interface RunExecutor {
   execute(input: RunInput): Promise<Feedback>
+  /**
+   * 请求到点后尽力取消这一次 Run（真实执行器用它回收不再回话的 worker）。
+   * 超时响应不等待它完成；没有可取消资源的替身可以不实现。
+   */
+  cancel?(runId: string): void
   /** 释放这个执行器持有的资源（真实执行器的常驻 worker）。没有资源的替身可以不实现。 */
   close?(): Promise<void>
 }
