@@ -7,6 +7,7 @@ import { RunAdmission, type RunAdmissionOptions } from './run/admission.js'
 import type { RunExecutor } from './run/executor.js'
 import { createRealExecutor, type RealExecutorOptions } from './run/realExecutor.js'
 import { registerRunRoute } from './run/route.js'
+import { registerStaticSite } from './static.js'
 
 export type AppOptions = {
   logger?: boolean
@@ -20,6 +21,8 @@ export type AppOptions = {
   curriculumRoot?: string
   /** 限流窗口、请求时限与全局/单 Learner 并发上限；默认见 `run/admission.ts`。 */
   admission?: RunAdmissionOptions
+  /** 静态前端构建目录（`apps/web/dist`）。只在生产 Web 进程里传；测试可指到临时目录。 */
+  webRoot?: string
 }
 
 /**
@@ -48,6 +51,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.get('/api/health', async () => ({ status: 'ok' }))
   registerCurriculumRoutes(app, curriculum)
   registerRunRoute(app, executor, curriculum, new RunAdmission(options.admission))
+  if (options.webRoot !== undefined) registerStaticSite(app, options.webRoot)
 
   if (executor.close !== undefined) {
     app.addHook('onClose', async () => {

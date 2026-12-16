@@ -1,0 +1,24 @@
+[Unit]
+Description=Code Learn reverse proxy (nginx, same app account)
+After=network.target code-learn-web.service
+Wants=code-learn-web.service
+
+[Service]
+Type=simple
+User=app
+Group=app
+# The proxy, like web, is an app-account process. Only nginx needs to bind 80/443.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ExecStart=@NGINX@ -c /etc/code-learn/nginx.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/code-learn/nginx /var/log/code-learn
+
+[Install]
+WantedBy=multi-user.target

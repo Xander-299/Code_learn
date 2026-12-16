@@ -2,6 +2,8 @@
 
 执行器。给它一段 Rust 源码与可选的一组 **Hidden Test**，它在 **Execution Sandbox** 里用锁定版本的工具链编译并运行，返回一份 **Feedback**。它不监听网络端口、不碰题库、不认识 **Exercise**。
 
+生产部署里，这个包由独立的 [`@code-learn/runner`](../runner/README.md) 进程使用；Web 进程通过本机 unix socket 找 runner，自己不构造 `WorkerPool`、也不拿 Docker 权限。`WorkerPool` 仍在同进程内被 host 侧测试、`runInSandbox` 与 runner 直接调用；本文说的「宿主」在 `hosted` 档是 runner 账号，不是 Web。
+
 包内按「两条缝」分开（[`docs/spec.md`](../../docs/spec.md) §6，[`.scratch/executor-contract/spec.md`](../../.scratch/executor-contract/spec.md)「Testing Decisions」）：
 
 | 文件 | 是哪条缝 | 职责 |

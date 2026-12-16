@@ -7,12 +7,15 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @code-learn/executor build && concurrently --names server,web --prefix-colors blue,green --kill-others-on-fail \"pnpm --filter @code-learn/server dev\" \"pnpm --filter @code-learn/web dev\"",
+    "dev": "pnpm --filter @code-learn/executor build && pnpm --filter @code-learn/runner build && concurrently --names runner,server,web --prefix-colors magenta,blue,green --kill-others-on-fail \"pnpm --filter @code-learn/runner dev\" \"pnpm --filter @code-learn/server dev\" \"pnpm --filter @code-learn/web dev\"",
     "build": "pnpm --recursive build",
     "test": "pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
     "lint": "eslint .",
-    "verify:curriculum": "pnpm --filter @code-learn/executor build && pnpm --filter @code-learn/server verify:curriculum"
+    "verify:curriculum": "pnpm --filter @code-learn/executor build && pnpm --filter @code-learn/server verify:curriculum",
+    "verify:deployment": "node infra/hosted/verify-config.mjs",
+    "smoke:deployment-local": "node infra/hosted/smoke-local.mjs",
+    "smoke:deployment-local-proxy": "node infra/hosted/smoke-local.mjs --proxy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

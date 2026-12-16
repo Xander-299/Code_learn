@@ -6,7 +6,8 @@
     "rootDir": "src",
     "sourceMap": true,
     "paths": {
-      "@code-learn/executor": ["../../packages/executor/dist/index.d.ts"]
+      "@code-learn/executor": ["../../packages/executor/dist/index.d.ts"],
+      "@code-learn/runner": ["../../packages/runner/dist/index.d.ts"]
     }
   },
   "include": ["src"],

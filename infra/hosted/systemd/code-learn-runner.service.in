@@ -1,0 +1,33 @@
+[Unit]
+Description=Code Learn runner (the only process that executes Learner code in the sandbox)
+After=network-online.target docker.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=runner
+Group=code-learn
+SupplementaryGroups=docker
+WorkingDirectory=@CODE_LEARN_ROOT@
+# /run/code-learn belongs to runner:code-learn, mode 0750. The Node process
+# chmods the socket itself to 0660 so only app (in code-learn) can connect.
+RuntimeDirectory=code-learn
+RuntimeDirectoryMode=0750
+Environment=NODE_ENV=production
+Environment=RUNNER_SOCKET=/run/code-learn/runner.sock
+Environment=CODE_LEARN_EXECUTOR_IMAGE=code-learn/executor:rust1.83.0-node26.15.0
+# ADR 0009: public hosting is the hosted profile. Never fall back to runc here.
+Environment=CODE_LEARN_EXECUTOR_RUNTIME=runsc
+ExecStart=@NODE@ @CODE_LEARN_ROOT@/packages/runner/dist/main.js
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=45
+KillSignal=SIGTERM
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

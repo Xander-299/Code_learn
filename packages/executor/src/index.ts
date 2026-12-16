@@ -8,6 +8,7 @@
 export { DEFAULT_IDLE_RECYCLE_MS, learnerKeyOf, WorkerPool } from './workerPool.js'
 export type { WorkerPoolOptions, WorkerPoolRunInfo } from './workerPool.js'
 export { DEFAULT_IMAGE, DEFAULT_RUNTIME } from './driver.js'
+export { DEFAULT_LIMITS, LineSplitter, encodeLine, readRequest, readResult } from './protocol.js'
 export type {
   Diagnostic,
   DiagnosticLevel,
@@ -17,5 +18,6 @@ export type {
   TestResult,
   Truncation,
 } from './feedback.js'
-export type { HiddenTests, Limits } from './protocol.js'
+export { failureFeedback } from './feedback.js'
+export type { HiddenTests, Limits, ResultMessage, RunRequest } from './protocol.js'
 export type { DriverOptions, SandboxRunRequest, WorkerSession } from './driver.js'

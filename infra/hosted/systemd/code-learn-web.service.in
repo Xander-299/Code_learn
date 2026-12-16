@@ -1,0 +1,26 @@
+[Unit]
+Description=Code Learn web (static frontend + API)
+After=network.target code-learn-runner.service
+Wants=code-learn-runner.service
+
+[Service]
+Type=simple
+User=app
+Group=app
+SupplementaryGroups=code-learn
+WorkingDirectory=@CODE_LEARN_ROOT@
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=RUNNER_SOCKET=/run/code-learn/runner.sock
+Environment=WEB_ROOT=@CODE_LEARN_ROOT@/apps/web/dist
+ExecStart=@NODE@ @CODE_LEARN_ROOT@/apps/server/dist/index.js
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

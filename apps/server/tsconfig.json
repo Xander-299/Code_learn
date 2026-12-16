@@ -6,7 +6,8 @@
     "lib": ["ES2024"],
     "types": ["node"],
     "paths": {
-      "@code-learn/executor": ["../../packages/executor/src/index.ts"]
+      "@code-learn/executor": ["../../packages/executor/src/index.ts"],
+      "@code-learn/runner": ["../../packages/runner/src/index.ts"]
     }
   },
   "include": ["src", "vitest.config.ts"]

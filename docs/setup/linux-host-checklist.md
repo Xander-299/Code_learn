@@ -1,6 +1,6 @@
 # 普通 Linux 主机配置清单（`hosted` 档：gVisor + 性能测量）
 
-这份清单是给**一台普通 Linux 主机 + `hosted` 档**用的，目的只有一个：**拿到 `hosted` 档那三个真实数字**。它不是部署清单——部署是工单 12 的事。
+这份清单是给**一台普通 Linux 主机 + `hosted` 档**用的，目的只有一个：**拿到 `hosted` 档那三个真实数字**。它不是部署清单——部署是工单 12 的事，落地后的服务单元、账号边界、反向代理与验收脚本见 [`infra/hosted/README.md`](../../infra/hosted/README.md)。
 
 **本机（WSL2 + `runc`）不需要这份清单。** 项目当前定位是个人使用、部署在本机，所以 `local` 档在这台 WSL2 机器上测出来的就是真实数字（见 [`executor-prerequisites.md`](executor-prerequisites.md) 步骤 8）。要这份清单只有一种情形：**对外开放，切到 `hosted` 档，必须换一台主机重新测量。**
 

@@ -10,6 +10,9 @@ export default defineConfig({
       '@code-learn/executor': fileURLToPath(
         new URL('../../packages/executor/src/index.ts', import.meta.url),
       ),
+      '@code-learn/runner': fileURLToPath(
+        new URL('../../packages/runner/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

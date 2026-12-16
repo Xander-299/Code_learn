@@ -358,8 +358,10 @@ Content-Type: application/json
 | 部件 | 用户 | 说明 |
 |---|---|---|
 | `web`（静态资源 + API） | `app` | 对外唯一入口 |
-| `runner` | `runner` | 唯一接触学员代码的进程，只与 `web` 通过 unix socket 通信 |
+| `runner` | `runner` | 唯一把学员代码交给 **Execution Sandbox** 并启动编译器的进程，只与 `web` 通过 unix socket 通信 |
 | 运行时 | — | `runsc` 已注册为容器 runtime；这是选单机而非托管平台的硬约束 |
+
+`web` 是唯一对外的应用层入口；公网连接先经同一台主机上的 TLS 反向代理，代理只把它转到 loopback 上的 `web`（同一进程同源提供静态资源与 API）。`runner` 是唯一把这些代码送进 **Execution Sandbox** 并启动容器/编译器的进程；按 §5.1，`web` 仍会接收并转发 Run 请求里的 `code`，但它没有 Docker、编译执行路径或执行器权限。
 
 反向代理的读超时**必须大于 30 秒**，否则请求会先被代理掐断，学员看到无法解释的失败。
 
