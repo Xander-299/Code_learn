@@ -15,7 +15,7 @@ pnpm --filter @code-learn/runner typecheck
 pnpm --filter @code-learn/runner build
 ```
 
-独立运行时（默认 socket 是开发用的 `$TMPDIR/code-learn-runner.sock`；`hosted` 部署由 systemd 显式设 `/run/code-learn/runner.sock` 与 `CODE_LEARN_EXECUTOR_RUNTIME=runsc`）：
+独立运行时（Linux/macOS 的开发缺省是 `$TMPDIR/code-learn-runner.sock`，Windows 用命名管道 `\\.\pipe\code-learn-runner-<USERNAME>`；`hosted` 部署由 systemd 显式设 `/run/code-learn/runner.sock` 与 `CODE_LEARN_EXECUTOR_RUNTIME=runsc`）：
 
 ```sh
 RUNNER_SOCKET=/run/code-learn/runner.sock \

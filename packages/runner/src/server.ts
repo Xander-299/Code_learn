@@ -22,10 +22,10 @@ import {
   MAX_RUNNER_LINE_BYTES,
   readRunnerRequest,
 } from './protocol.js'
-import { errorText } from './util.js'
+import { errorText, isNamedPipePath } from './util.js'
 
 export interface RunnerServerOptions {
-  /** 必须以 `/` 开头；runner 只在这个 unix socket 上监听。 */
+  /** Linux/macOS：以 `/` 开头的 unix socket；Windows：`\\.\pipe\…` 命名管道。 */
   socketPath: string
   pool: RunnerPoolPort
   /** 一行失败原因的落点。不要传学员源码。默认不记。 */
@@ -40,7 +40,7 @@ export interface RunnerServerOptions {
 
 export interface RunnerServer {
   readonly socketPath: string
-  /** 与 net.Server.address() 一致：unix socket 的路径字符串，绝不会是 `{ port }`。 */
+  /** 与 net.Server.address() 一致：unix socket 路径或命名管道名，绝不会是 `{ port }`。 */
   readonly address: string
   close(): Promise<void>
 }
@@ -49,13 +49,19 @@ const DEFAULT_PENDING_CANCEL_TTL_MS = 30_000
 const DEFAULT_MAX_PENDING_CANCELS = 1_024
 
 /**
- * 起 runner 的本机服务：**只** `listen` 一个 unix socket，没有 TCP 端口。
+ * 起 runner 的本机服务：**只** `listen` 一个本地 IPC（Linux/macOS unix socket，Windows 命名
+ * 管道），没有 TCP 端口。
  *
  * 每条连接只处理一行：`run` 把执行器池的结果原样写回，`cancel` 转给池。连接由调用方
  * 用完即关，runner 在每个回复后也会 end，避免跑偏的客户端长期占着 socket。
  */
 export async function startRunnerServer(options: RunnerServerOptions): Promise<RunnerServer> {
-  if (!isAbsolute(options.socketPath)) {
+  const namedPipe = process.platform === 'win32'
+  if (namedPipe) {
+    if (!isNamedPipePath(options.socketPath)) {
+      throw new Error(`Windows 上的 runner 需要命名管道（\\\\.\\pipe\\…）：${options.socketPath}`)
+    }
+  } else if (!isAbsolute(options.socketPath)) {
     throw new Error(`runner socket 路径必须是绝对路径：${options.socketPath}`)
   }
   const socketPath = options.socketPath
@@ -71,8 +77,10 @@ export async function startRunnerServer(options: RunnerServerOptions): Promise<R
   const sockets = new Set<Socket>()
   let closing = false
 
-  mkdirSync(dirname(socketPath), { recursive: true })
-  removeStaleSocket(socketPath)
+  if (!namedPipe) {
+    mkdirSync(dirname(socketPath), { recursive: true })
+    removeStaleSocket(socketPath)
+  }
 
   const server: Server = createServer((socket) => {
     sockets.add(socket)
@@ -189,8 +197,8 @@ export async function startRunnerServer(options: RunnerServerOptions): Promise<R
     server.close()
     throw error
   }
-  chmodSync(socketPath, 0o660)
-  const socketIdentity = statSync(socketPath)
+  const socketIdentity = namedPipe ? null : statSync(socketPath)
+  if (!namedPipe) chmodSync(socketPath, 0o660)
   const address = server.address()
   if (typeof address !== 'string') {
     server.close()
@@ -213,19 +221,21 @@ export async function startRunnerServer(options: RunnerServerOptions): Promise<R
           server.close(() => resolve())
         })
         await options.pool.close()
-        // 只删自己创建的那个 socket。测试/重启时可能有新进程已经接管同名路径；
-        // inode 不同就不是我们的，不能把它 unlink 掉。
-        try {
-          const current = lstatSync(socketPath)
-          if (
-            current.isSocket() &&
-            current.ino === socketIdentity.ino &&
-            current.dev === socketIdentity.dev
-          ) {
-            await unlink(socketPath)
+        if (socketIdentity !== null) {
+          // 只删自己创建的那个 socket。测试/重启时可能有新进程已经接管同名路径；
+          // inode 不同就不是我们的，不能把它 unlink 掉。命名管道由 Node 在 close 时清理。
+          try {
+            const current = lstatSync(socketPath)
+            if (
+              current.isSocket() &&
+              current.ino === socketIdentity.ino &&
+              current.dev === socketIdentity.dev
+            ) {
+              await unlink(socketPath)
+            }
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
           }
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
         }
       })()
       return closePromise
@@ -245,7 +255,8 @@ function listen(server: Server, socketPath: string): Promise<void> {
     }
     server.once('error', onError)
     server.once('listening', onListening)
-    // net.Server.listen(path) 只创建 AF_UNIX socket；这里没有 host/port 参数。
+    // net.Server.listen(path) 在 Linux/macOS 是 AF_UNIX socket，在 Windows 是命名管道；
+    // 这里没有 host/port 参数。
     server.listen(socketPath)
   })
 }

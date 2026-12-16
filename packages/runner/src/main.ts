@@ -33,7 +33,7 @@ const runner = await startRunnerServer({
   },
 })
 
-process.stderr.write(`[runner] unix socket ${runner.address}，runtime=${runtime}，image=${image}\n`)
+process.stderr.write(`[runner] 本地 IPC ${runner.address}，runtime=${runtime}，image=${image}\n`)
 
 let stopping = false
 async function shutdown(signal: NodeJS.Signals): Promise<void> {

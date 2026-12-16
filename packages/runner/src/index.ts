@@ -3,7 +3,7 @@ export type { RunnerPoolOptions } from './client.js'
 export { startRunnerServer } from './server.js'
 export type { RunnerServer, RunnerServerOptions } from './server.js'
 export type { RunnerPoolPort } from './types.js'
-export { defaultRunnerSocketPath, errorText } from './util.js'
+export { defaultRunnerSocketPath, errorText, isNamedPipePath } from './util.js'
 export {
   encodeCancelReplyLine,
   encodeCancelLine,

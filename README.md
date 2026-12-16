@@ -44,6 +44,8 @@ pnpm dev      # 构建 executor / runner，再同时起 runner、server 与 web
 
 启动后访问 <http://localhost:5173>；Web 开发服务器把 `/api` 转给 `http://127.0.0.1:3000`。
 
+Windows 上可以直接用 `pnpm dev` 启动页面、API 与 runner（runner 的本地 IPC 使用命名管道）；真实跑一次 **Run** 仍需要 Docker 与执行器镜像。测试与构建按 [`AGENTS.md`](AGENTS.md) 的约定放在 WSL 原生盘执行。
+
 ## 常用命令
 
 | 命令 | 用途 |
