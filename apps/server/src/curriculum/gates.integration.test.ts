@@ -23,7 +23,8 @@ const REPO_ROOT = join(HERE, '..', '..', '..', '..')
 const PACKAGE_DIR = join(REPO_ROOT, 'packages', 'executor')
 const FIXTURES = join(REPO_ROOT, 'fixtures', 'curriculum-gates')
 const IMAGE = process.env['EXECUTOR_IMAGE'] ?? DEFAULT_IMAGE
-const TEST_TIMEOUT = 120_000
+// 30 道 Exercise 的 G2/G6/G7 要串行进出沙箱；120 s 在内容补齐后已逼近实测上限。
+const TEST_TIMEOUT = 300_000
 
 interface ExpectedFailure {
   exerciseId: string

@@ -1,7 +1,19 @@
 chapters:
   - id: basics
     title: 变量与类型
-    exercises: [basics-01, basics-02]
+    exercises: [basics-01, basics-02, basics-03, basics-04, basics-05]
   - id: ownership
     title: 所有权与借用
-    exercises: [ownership-01]
+    exercises: [ownership-01, ownership-02, ownership-03, ownership-04, ownership-05]
+  - id: structs-enums
+    title: 结构体、枚举与模式匹配
+    exercises: [structs-enums-01, structs-enums-02, structs-enums-03, structs-enums-04, structs-enums-05]
+  - id: results
+    title: Result 与问号操作符
+    exercises: [results-01, results-02, results-03, results-04, results-05]
+  - id: traits-generics
+    title: trait 与泛型
+    exercises: [traits-generics-01, traits-generics-02, traits-generics-03, traits-generics-04, traits-generics-05]
+  - id: iterators
+    title: 迭代器与闭包
+    exercises: [iterators-01, iterators-02, iterators-03, iterators-04, iterators-05]
